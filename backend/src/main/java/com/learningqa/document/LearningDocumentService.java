@@ -1,0 +1,110 @@
+package com.learningqa.document;
+
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.web.multipart.MultipartFile;
+import org.springframework.web.server.ResponseStatusException;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.LocalDateTime;
+import java.util.UUID;
+import java.util.List;
+
+@Service
+public class LearningDocumentService {
+
+    private final LearningDocumentMapper documentMapper;
+    private final Path storageDirectory;
+    private final PdfTextExtractor pdfTextExtractor;
+    private final DocumentChunker documentChunker;
+
+    public LearningDocumentService(
+            LearningDocumentMapper documentMapper,
+            @Value("${app.storage.directory}") String directory,
+            PdfTextExtractor pdfTextExtractor,
+            DocumentChunker documentChunker) {
+        this.documentMapper = documentMapper;
+        this.storageDirectory = Path.of(directory)
+                .toAbsolutePath()
+                .normalize();
+        this.pdfTextExtractor = pdfTextExtractor;
+        this.documentChunker = documentChunker;
+    }
+
+    // 调用前必须完成文件和科目校验。
+    public LearningDocument saveValidated(
+            MultipartFile file, String courseCode) {
+
+        String storageKey = UUID.randomUUID() + ".pdf";
+        Path target = storageDirectory.resolve(storageKey);
+
+        try {
+            Files.createDirectories(storageDirectory);
+        } catch (IOException e) {
+            throw new ResponseStatusException(
+                    HttpStatus.INTERNAL_SERVER_ERROR,
+                    "无法创建资料目录", e
+            );
+        }
+
+        try {
+            // 使用系统生成的文件名，避免原始文件名造成覆盖或路径问题。
+            try (InputStream input = file.getInputStream()) {
+                Files.copy(input, target);
+            }
+
+            LearningDocument document = new LearningDocument();
+            document.setOriginalName(file.getOriginalFilename());
+            document.setStorageKey(storageKey);
+            document.setCourseCode(courseCode);
+            document.setFileSize(file.getSize());
+            document.setStatus("UPLOADED");
+            document.setCreatedAt(LocalDateTime.now());
+
+            if (documentMapper.insert(document) != 1) {
+                throw new IllegalStateException("资料记录写入失败");
+            }
+
+            return document;
+        } catch (IOException | RuntimeException e) {
+            // 文件保存中断或数据库写入失败时，清理本次文件。
+            try {
+                Files.deleteIfExists(target);
+            } catch (IOException cleanupError) {
+                e.addSuppressed(cleanupError);
+            }
+
+            throw new ResponseStatusException(
+                    HttpStatus.INTERNAL_SERVER_ERROR,
+                    "资料保存失败", e
+            );
+        }
+    }
+    public List<PdfTextExtractor.PdfPage> readPages(Long id) {
+        LearningDocument document = documentMapper.selectById(id);
+        if (document == null) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "资料不存在");
+        }
+
+        Path pdf = storageDirectory.resolve(document.getStorageKey()).normalize();
+        if (!storageDirectory.equals(pdf.getParent()) || !Files.isRegularFile(pdf)) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "资料文件不存在");
+        }
+
+        try {
+            return pdfTextExtractor.extract(pdf);
+        } catch (IOException e) {
+            throw new ResponseStatusException(
+                    HttpStatus.UNPROCESSABLE_ENTITY, "无法读取 PDF 内容", e
+            );
+        }
+    }
+
+    public List<DocumentChunker.DocumentChunk> readChunks(Long id) {
+        return documentChunker.split(readPages(id));
+    }
+}

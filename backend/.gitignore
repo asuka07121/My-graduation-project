@@ -1,0 +1,9 @@
+# IDEA本地配置
+.idea/
+
+# Maven编译输出目录
+target/
+
+# 环境密钥、日志
+.env
+*.log

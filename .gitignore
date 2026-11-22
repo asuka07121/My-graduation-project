@@ -1,0 +1,15 @@
+**/target/
+**/node_modules/
+.idea/
+*.iml
+.env
+.maven-repository/
+*.log
+
+# Runtime data, generated artifacts, and local credentials
+/data/
+/output/
+**/.env.*
+*.pem
+*.key
+*.p12
