@@ -15,5 +15,15 @@ server:
   address: 127.0.0.1
   port: ${SERVER_PORT:8080}
 app:
+  deepseek:
+    api-key: ${DEEPSEEK_API_KEY:}
+    model: ${DEEPSEEK_MODEL:deepseek-flash}
+  ollama:
+    base-url: http://127.0.0.1:11434
+    model: bge-m3
   storage:
     directory: D:/chatgpt/learning-qa/data/documents
+
+mybatis-plus:
+  configuration:
+    log-impl: org.apache.ibatis.logging.stdout.StdOutImpl

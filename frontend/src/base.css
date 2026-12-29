@@ -1,0 +1,78 @@
+@import 'element-plus/theme-chalk/base.css';
+@import 'element-plus/theme-chalk/el-select.css';
+@import 'element-plus/theme-chalk/el-option.css';
+@import 'element-plus/theme-chalk/el-scrollbar.css';
+@import 'element-plus/theme-chalk/el-popper.css';
+@import 'element-plus/theme-chalk/el-tag.css';
+@import 'element-plus/theme-chalk/el-input.css';
+:root {
+  --paper: #fcfcfa;
+  --soft: #f2f4f3;
+  --line: #e1e6e7;
+  --ink: #202b32;
+  --muted: #59656c;
+  --quiet: #66737a;
+  --accent: #304f83;
+  --tint: #e9eff8;
+  --warn: #a03928;
+  --el-color-primary: var(--accent);
+  --el-text-color-primary: var(--ink);
+  --el-text-color-regular: #38474e;
+  --el-text-color-placeholder: #677383;
+  --el-border-radius-base: 9px;
+  font-family: "Instrument Sans","PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif;
+  color: var(--ink);
+  background: var(--paper);
+  font-synthesis: none;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+  caret-color: var(--accent);
+}
+* {box-sizing:border-box;scrollbar-width:thin;scrollbar-color:#c9d0d6 transparent}
+::selection {color:#142a4b;background:#d4e3f8}
+body,h1,h2,h3,p,figure {margin:0}
+body {font-size:15px;line-height:1.6}
+h1,h2,h3,strong,b {font-weight:600}
+button,input,select,textarea {font:inherit;color:inherit}
+input,select,textarea {min-width:0}
+button {border:0;background:none;cursor:pointer;padding:0;text-align:inherit}
+button,a {touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+button:disabled {cursor:not-allowed;opacity:.56}
+button,a,input,textarea,select {transition:background-color .16s,color .16s,border-color .16s,box-shadow .16s}
+a {color:inherit;text-decoration:none;text-underline-offset:4px}
+a:focus-visible, button:focus-visible, [tabindex]:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible {outline:3px solid #6083b8;outline-offset:3px}
+::placeholder {color:#69737d;opacity:1}
+svg {flex-shrink:0}
+.lucide {stroke-width:1.75;vertical-align:middle}
+.primary,.secondary,.icon-btn,.text-link {display:inline-flex;align-items:center;justify-content:center;gap:8px;flex-shrink:0;line-height:1.35}
+.primary,.secondary {min-height:40px;padding:9px 16px;font-size:14px;font-weight:500;border-radius:9px}
+.primary {background:var(--accent);color:#fff}
+.primary:hover:not(:disabled) {background:#203f71}
+.secondary {background:white;border:1px solid #d9dfe2}
+.secondary:hover:not(:disabled),.icon-btn:hover:not(:disabled) {background:#e8ecef;color:var(--ink)}
+.icon-btn {border-radius:8px;color:var(--muted);width:36px;height:36px}
+.text-link {color:var(--accent);font-weight:600}
+.text-link:hover {text-decoration:underline}
+.truncate {white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.error {color:var(--warn);font-size:14px;overflow-wrap:anywhere}
+.sr-only {position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden;white-space:nowrap}
+.spin {animation:spin 1.2s linear infinite}
+@keyframes spin {to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){
+  .spin {animation:none}
+  button,a,input,textarea {transition:none}
+}
+@media(max-width:740px){
+  .icon-btn {height:44px;width:44px}
+  .primary,.secondary {min-height:44px}
+  input,select,textarea {font-size:16px}
+}
+.scroll-page {height:100%;overflow:auto;overscroll-behavior:contain}
+.content-width {width:min(100%,940px);padding:44px 40px 70px;margin:auto}
+.page-title {font-size:26px;font-weight:600;letter-spacing:-.5px}
+.status-line {padding:26px 0;font-size:14px;color:var(--muted)}
+.status-line .text-link {margin-left:12px}
+@media (max-width:740px){
+ .content-width {padding:24px 20px 52px}
+ .page-title {font-size:22px}
+}

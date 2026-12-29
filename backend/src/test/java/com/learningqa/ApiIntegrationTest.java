@@ -1,6 +1,7 @@
 package com.learningqa;
 
 import org.junit.jupiter.api.Test;
+import org.springframework.security.oauth2.jwt.JwtEncoder;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -16,6 +17,13 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class ApiIntegrationTest {
     @Autowired
     private MockMvc mvc;
+    @Autowired private JwtEncoder encoder;
+
+    @Test
+    void expiredTokenIsRejected() throws Exception {
+        mvc.perform(get("/api/documents").header("Authorization", TestTokens.bearer(encoder, -1)))
+                .andExpect(status().isUnauthorized());
+    }
 
     @Test
     void healthIsAvailableWithoutDatabaseOrModelCredentials() throws Exception {
@@ -40,7 +48,7 @@ class ApiIntegrationTest {
 
     @Test
     void unknownRouteReturnsNotFound() throws Exception {
-        mvc.perform(get("/api/does-not-exist"))
+        mvc.perform(get("/api/does-not-exist").header("Authorization", TestTokens.bearer(encoder, 60)))
                 .andExpect(status().isNotFound());
     }
 }

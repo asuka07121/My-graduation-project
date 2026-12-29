@@ -1,10 +1,11 @@
 package com.learningqa;
 
 import com.learningqa.document.DocumentChunker;
-import com.learningqa.document.LearningDocument;
-import com.learningqa.document.LearningDocumentController;
-import com.learningqa.document.LearningDocumentMapper;
-import com.learningqa.document.LearningDocumentService;
+import com.learningqa.service.DocumentChunkPersistence;
+import com.learningqa.entity.LearningDocument;
+import com.learningqa.controller.LearningDocumentController;
+import com.learningqa.mapper.LearningDocumentMapper;
+import com.learningqa.service.LearningDocumentService;
 import com.learningqa.document.PdfTextExtractor;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
@@ -27,14 +28,15 @@ class DocumentChunksTest {
         document.setId(17L);
         document.setStorageKey(pdf.getFileName().toString());
         LearningDocumentMapper mapper = mock(LearningDocumentMapper.class);
-        when(mapper.selectById(17L)).thenReturn(document);
+        when(mapper.findOwned(7L, 17L)).thenReturn(document);
 
         var service = new LearningDocumentService(
                 mapper, pdf.getParent().toString(), new PdfTextExtractor(), new DocumentChunker());
-        var mvc = MockMvcBuilders.standaloneSetup(new LearningDocumentController(mapper, service))
+        var mvc = MockMvcBuilders.standaloneSetup(new LearningDocumentController(
+                mapper, service, mock(DocumentChunkPersistence.class)))
                 .build();
 
-        var result = mvc.perform(get("/api/documents/17/chunks"))
+        var result = mvc.perform(get("/api/documents/17/chunks").principal(() -> "7"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].pageNumber").value(1))
                 .andExpect(jsonPath("$[0].chunkNumber").value(1))

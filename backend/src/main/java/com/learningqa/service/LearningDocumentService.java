@@ -1,5 +1,9 @@
-package com.learningqa.document;
+package com.learningqa.service;
 
+import com.learningqa.document.DocumentChunker;
+import com.learningqa.document.PdfTextExtractor;
+import com.learningqa.entity.LearningDocument;
+import com.learningqa.mapper.LearningDocumentMapper;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -37,7 +41,7 @@ public class LearningDocumentService {
 
     // 调用前必须完成文件和科目校验。
     public LearningDocument saveValidated(
-            MultipartFile file, String courseCode) {
+            long userId, MultipartFile file, String courseCode) {
 
         String storageKey = UUID.randomUUID() + ".pdf";
         Path target = storageDirectory.resolve(storageKey);
@@ -58,6 +62,7 @@ public class LearningDocumentService {
             }
 
             LearningDocument document = new LearningDocument();
+            document.setUserId(userId);
             document.setOriginalName(file.getOriginalFilename());
             document.setStorageKey(storageKey);
             document.setCourseCode(courseCode);
@@ -84,8 +89,8 @@ public class LearningDocumentService {
             );
         }
     }
-    public List<PdfTextExtractor.PdfPage> readPages(Long id) {
-        LearningDocument document = documentMapper.selectById(id);
+    public List<PdfTextExtractor.PdfPage> readPages(long userId, Long id) {
+        LearningDocument document = documentMapper.findOwned(userId, id);
         if (document == null) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "资料不存在");
         }
@@ -104,7 +109,7 @@ public class LearningDocumentService {
         }
     }
 
-    public List<DocumentChunker.DocumentChunk> readChunks(Long id) {
-        return documentChunker.split(readPages(id));
+    public List<DocumentChunker.DocumentChunk> readChunks(long userId, Long id) {
+        return documentChunker.split(readPages(userId, id));
     }
 }

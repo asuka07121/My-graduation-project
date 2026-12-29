@@ -1,5 +1,11 @@
-package com.learningqa.document;
+package com.learningqa.controller;
 
+import com.learningqa.document.DocumentChunker;
+import com.learningqa.document.PdfTextExtractor;
+import com.learningqa.entity.LearningDocument;
+import com.learningqa.mapper.LearningDocumentMapper;
+import com.learningqa.service.DocumentChunkPersistence;
+import com.learningqa.service.LearningDocumentService;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -14,6 +20,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.Set;
+import java.security.Principal;
 
 import java.util.List;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -24,17 +31,20 @@ public class LearningDocumentController {
 
     private final LearningDocumentMapper documentMapper;
     private final LearningDocumentService documentService;
+    private final DocumentChunkPersistence chunkPersistence;
 
     public LearningDocumentController(
             LearningDocumentMapper documentMapper,
-            LearningDocumentService documentService) {
+            LearningDocumentService documentService,
+            DocumentChunkPersistence chunkPersistence) {
         this.documentMapper = documentMapper;
         this.documentService = documentService;
+        this.chunkPersistence = chunkPersistence;
     }
 
     @GetMapping
-    public List<LearningDocument> list() {
-        return documentMapper.selectList(null);
+    public List<LearningDocument> list(Principal user) {
+        return documentMapper.listOwned(Long.parseLong(user.getName()));
     }
     @PostMapping(
             value = "/validate",
@@ -83,6 +93,7 @@ public class LearningDocumentController {
             consumes = MediaType.MULTIPART_FORM_DATA_VALUE
     )
     public LearningDocument upload(
+            Principal user,
             @RequestParam("file") MultipartFile file,
             @RequestParam("courseCode") String courseCode
     ) throws IOException {
@@ -90,7 +101,7 @@ public class LearningDocumentController {
         // 复用之前已经验证过的校验逻辑。
         validateUpload(file, courseCode);
 
-        return documentService.saveValidated(file, courseCode);
+        return documentService.saveValidated(Long.parseLong(user.getName()), file, courseCode);
     }
 
     public record UploadValidationResponse(
@@ -99,12 +110,26 @@ public class LearningDocumentController {
             long fileSize
     ) {}
     @GetMapping("/{id}/pages")
-    public List<PdfTextExtractor.PdfPage> pages(@PathVariable("id") Long id) {
-        return documentService.readPages(id);
+    public List<PdfTextExtractor.PdfPage> pages(@PathVariable("id") Long id, Principal user) {
+        return documentService.readPages(Long.parseLong(user.getName()), id);
     }
 
     @GetMapping("/{id}/chunks")
-    public List<DocumentChunker.DocumentChunk> chunks(@PathVariable("id") Long id) {
-        return documentService.readChunks(id);
+    public List<DocumentChunker.DocumentChunk> chunks(@PathVariable("id") Long id, Principal user) {
+        return documentService.readChunks(Long.parseLong(user.getName()), id);
     }
+
+    @PostMapping("/{id}/chunks")
+    public ChunkBuildResponse buildChunks(@PathVariable("id") Long id, Principal user) {
+        long userId = Long.parseLong(user.getName());
+        List<DocumentChunker.DocumentChunk> chunks = documentService.readChunks(userId, id);
+        if (chunks.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "PDF 没有可提取的文本");
+        }
+
+        chunkPersistence.replace(userId, id, chunks);
+        return new ChunkBuildResponse(id, chunks.size());
+    }
+
+    public record ChunkBuildResponse(Long documentId, int chunkCount) {}
 }

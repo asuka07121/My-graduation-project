@@ -1,4 +1,4 @@
-package com.learningqa.system;
+package com.learningqa.controller;
 
 import java.util.List;
 import java.util.Map;
