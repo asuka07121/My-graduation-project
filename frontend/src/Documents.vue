@@ -7,6 +7,8 @@ import Library from './Library.vue'
 const route=useRoute()
 const router=useRouter()
 const study=useStudy()
+const admin=study.user.role==='ADMIN'
+const shared=admin || route.name==='shared'
 function refresh() {
   if (!study.loading) study.loadDocs()
 }
@@ -42,10 +44,11 @@ function removed(id) {
 }
 </script>
 <template>
-  <Library :documents="study.documents" :courses="study.courses" :loading="study.loading"
-    :load-error="study.loadError" :upload-on-open="route.query.upload==='1'"
+  <Library :admin="admin" :shared="shared" :documents="study.documents.filter(d=>!!d.shared===shared)" :courses="study.courses" :loading="study.loading"
+    :load-error="study.loadError" :upload-on-open="route.query.upload==='1' && (admin||!shared)"
+    :upload-course="typeof route.query.course==='string' ? route.query.course : undefined"
     :in-use-ids="study.busyIds"
     @busy="busy" @changed="changed" @removed="removed"
     @refresh="study.loadDocs()" @uploaded="uploaded" @ask="id=>start(id,'RAG')" @search="id=>start(id,'SEARCH')"
-    @opened-upload="router.replace('/library')" @notify="text=>study.message=text"/>
+    @opened-upload="router.replace(admin?'/admin/library':'/library')" @notify="text=>study.message=text"/>
 </template>

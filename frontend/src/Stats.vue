@@ -1,4 +1,5 @@
 <script setup>
+import Insights from './Insights.vue'
 import {computed,ref,onMounted} from 'vue'
 import {api} from './api.js'
 import {useStudy} from './store.js'
@@ -17,7 +18,7 @@ const count=key=>scores.value.reduce((n,v)=>n+v[key],0)
 const rate=s=>s.total?Math.round(1000*s.correct/s.total)/10+'%':'暂无数据'
 const summary=computed(()=>[
   ...(admin&&!props.userId?[['用户数',data.value.users]]:[]),
-  ['资料数',data.value.documents],['提问次数',data.value.questions],['练习次数',count('sessions')],['答题量',count('total')]
+  ['资料数',data.value.documents],[admin&&!props.userId?'保留的问答':'提问次数',data.value.questions],['练习次数',count('sessions')],['答题量',count('total')]
 ])
 const peak=computed(()=>Math.max(1,...data.value.trend.map(d=>d[metric.value])))
 const course=code=>study.courses.find(c=>c.code===code)?.name||code
@@ -25,13 +26,14 @@ const course=code=>study.courses.find(c=>c.code===code)?.name||code
 <template>
 <div :class="{'scroll-page':!userId}">
  <div :class="userId?'overview':'study-page'">
-  <header v-if="!userId"><div><h1>{{admin?'全站概况':'我的学习统计'}}</h1><small>根据当前保留的资料、问答和已提交练习统计</small></div>
+  <header v-if="!userId"><div><h1>{{admin?'全站概况':'我的学习统计'}}</h1><small>{{admin?'累计问答包含升级时保留的记录及此后完成的每轮问答。':'根据当前保留的资料、问答和已提交练习统计'}}</small></div>
   <RouterLink class="secondary" :to="admin?'/admin/users':'/practice'">{{admin?'管理用户':'开始练习'}}</RouterLink></header>
   <p v-if="error" role="alert" class="error">{{error}} <button class="text-link" @click="load">重试</button></p>
   <p v-else-if="!data" role="status">正在统计…</p>
   <template v-else>
    <div class="metrics"><div v-for="[label,v] in summary" :key="label"><small>{{label}}</small><strong>{{v}}</strong></div></div>
-   <section v-if="data.trend" class="study-section">
+   <Insights v-if="admin&&!userId"/>
+   <section v-if="data.trend&&!admin" class="study-section">
     <div class="study-line"><h2>近 14 天</h2><div class="study-tools">
      <button v-for="(label,key) in {questions:'提问次数',items:'答题量'}" :key="key" :class="metric===key?'primary':'secondary'" :aria-pressed="metric===key" @click="metric=key">{{label}}</button>
     </div></div>

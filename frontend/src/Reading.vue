@@ -1,10 +1,12 @@
 <script setup>
+import {Bookmark, NotebookPen, Sparkles} from 'lucide-vue-next'
+import Rating from './Rating.vue'
 import { computed, ref, nextTick, onMounted, onBeforeUnmount, watch } from 'vue'
 import { FileText, Copy, Check, X, BookOpenText, Quote, ChevronRight, Search, History } from 'lucide-vue-next'
 import EntryDialog from './EntryDialog.vue'
 import { api } from './api.js'
 import { useStudy } from './store.js'
-import { renderAnswer, sourceParts, when } from './format.js'
+import { renderAnswer, sourceParts, sourceExcerpt, when } from './format.js'
 
 const props = defineProps({
   result:{type:Object,required:true},
@@ -49,6 +51,9 @@ async function togglePage() {
 }
 watch(available,show=>{ if(!show) clearPage() })
 const citations = computed(() => props.result.citations ?? [])
+const excerpts = computed(() => citations.value.map(item =>
+  sourceExcerpt(item.content, props.result.answer || '')
+))
 const rendered = computed(() => renderAnswer(props.result.answer || '', citations.value))
 const mobile = window.matchMedia('(max-width: 1050px)')
 const narrow = ref(mobile.matches)
@@ -97,6 +102,11 @@ function close() {
   selected.value=null
   nextTick(()=>lastTrigger?.isConnected && lastTrigger.focus({preventScroll:true}))
 }
+function toggleSource(number, trigger) {
+  if (selected.value?.number !== number) return show(number, trigger)
+  lastTrigger = trigger
+  close()
+}
 function openInline(e) {
   const button = e.target.closest('button[data-number]')
   if(button) show(Number(button.dataset.number),button)
@@ -140,6 +150,7 @@ async function copyAnswer() {
         <span v-if="historic" class="date">{{when(result.createdAt)}}</span>
       </div>
       <h1>{{result.question}}</h1>
+      <p class="rewrite" v-if="result.resolvedQuestion && result.resolvedQuestion!==result.question">本轮检索 · {{result.resolvedQuestion}}</p>
       <template v-if="result.mode==='SEARCH'">
         <h2><Search :size="18"/>检索结果 · {{result.hits.length}} 个片段</h2>
         <p v-if="!result.hits.length">这份资料里没有可显示的片段。</p>
@@ -150,44 +161,48 @@ async function copyAnswer() {
         </section>
       </template>
       <template v-else>
-        <h2><BookOpenText :size="19"/>{{ result.mode==='RAG'?'资料回答':'回答' }}</h2>
+        <h2 class="answer-label"><Sparkles :size="18"/>{{ result.mode==='RAG'?'资料回答':'回答' }}</h2>
         <div class="prose" @click="openInline" v-html="rendered"></div>
-        <button class="copy" @click="copyAnswer"><Check v-if="copied==='已复制'" :size="15"/><Copy v-else :size="15"/><span aria-live="polite">{{copied || '复制回答'}}</span></button>
-        <div v-if="!example" class="save-links"><button class="text-link" @click="save('STAR')">收藏回答</button><button class="text-link" @click="save('NOTE')">保存为笔记</button></div>
+        <div class="answer-actions"><button class="copy" @click="copyAnswer"><Check v-if="copied==='已复制'" :size="15"/><Copy v-else :size="15"/><span aria-live="polite">{{copied || '复制回答'}}</span></button>
+        <div v-if="!example" class="save-links"><button class="text-link" @click="save('STAR')"><Bookmark :size="15"/>收藏回答</button><button class="text-link" @click="save('NOTE')"><NotebookPen :size="15"/>保存为笔记</button></div></div>
         <section class="sources" v-if="citations.length">
           <h3>{{ historic ? '当时引用的原文' : '引用原文' }} <span>{{citations.length}}</span></h3>
-          <button v-for="item in citations" :key="item.number" class="source-row" @click="show(item.number,$event.currentTarget)" :aria-expanded="selected?.number === item.number">
+          <button v-for="(item,i) in citations" :key="item.number" class="source-row" @click="toggleSource(item.number, $event.currentTarget)" :aria-expanded="selected?.number === item.number">
             <b>[{{item.number}}]</b>
             <span class="source-title truncate">{{result.documentName}}</span>
             <small>第 {{item.pageNumber}} 页</small>
             <ChevronRight :size="16"/>
+            <span class="source-excerpt">{{excerpts[i]}}</span>
           </button>
         </section>
+        <Rating v-if="!example && result.id" :result="result"/>
       </template>
      </article>
    </div>
    <div v-if="narrow && selected" class="source-curtain" @click="close"></div>
    <aside v-if="selected" aria-label="引用原文" :role="narrow?'dialog':'complementary'" :aria-modal="narrow || undefined" class="source-pane" @keydown.tab="cycleFocus">
-     <header><Quote :size="18"/>引用原文 [{{selected.number}}]<button ref="closeButton" class="icon-btn" aria-label="关闭引用" @click="close"><X :size="19"/></button></header>
+     <header><Quote :size="18"/>原文对照 <span class="ref-no">[{{selected.number}}]</span><button ref="closeButton" class="icon-btn" aria-label="关闭引用" @click="close"><X :size="19"/></button></header>
      <div class="source-content" ref="contentPane" :key="selected.number" tabindex="0" aria-label="原文内容">
       <div class="paper">
-        <h3>{{result.documentName}}</h3>
+        <h3><FileText :size="18"/>{{result.documentName}}</h3>
         <p class="place">第 {{selected.pageNumber}} 页　·　{{ wholePage ? '整页文字' : '片段 '+selected.chunkNumber }}
           <button v-if="available" type="button" class="text-link" :disabled="readingPage" @click="togglePage">{{ readingPage?'读取中…':wholePage?'返回片段':'查看整页' }}</button>
         </p>
         <p class="page-error" v-if="pageError" role="status">{{pageError}}</p>
-        <button v-if="!example && !wholePage" class="text-link" @click="save('STAR',selected)">收藏片段</button>
+
         <blockquote><template v-for="(part,i) in parts" :key="i"><mark v-if="part.marked">{{part.text}}</mark><template v-else>{{part.text}}</template></template></blockquote>
+        <button v-if="!example && !wholePage" class="text-link paper-save" @click="save('STAR',selected)"><Bookmark :size="15"/>收藏片段</button>
       </div>
-      <p class="note" v-if="parts.some(p=>p.marked)"><span class="swatch"></span>与回答相同的文字</p>
+      <p class="note" v-if="parts.some(p=>p.marked)"><span class="swatch"></span>与回答一致的原文</p>
       <p class="note" v-if="historic && !wholePage"><History :size="15"/>这是提问时保存的原文快照。</p>
-      <p class="note">问题与片段的相似度　{{selected.score.toFixed(4)}}</p>
+      <p class="note">检索相似度　{{selected.score.toFixed(4)}}</p>
      </div>
    </aside>
   <EntryDialog v-if="!example" ref="editor"/>
  </div>
 </template>
 <style scoped>
+.rewrite{margin:0 0 16px;color:var(--muted);font-size:14px;line-height:1.6}
 .save-links {display:flex;gap:20px;font-size:14px;margin-top:12px}
 .reading {display:flex;height:100%;min-height:0;overflow:hidden}
 .answer-page {flex:1;min-width:0;overflow:auto;overscroll-behavior:contain;scrollbar-gutter:stable both-edges}

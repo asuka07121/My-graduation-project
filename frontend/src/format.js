@@ -15,6 +15,8 @@ export function renderAnswer(text, citations=[]) {
   return markdown.render(text, {numbers})
 }
 
+const sentences = content => content.match(/[^。！？!?\n]*[。！？!?\n]|[^。！？!?\n]+$/gu) ?? []
+
 // 只标记与回答连续相同的文字，始终保留完整原文及原有顺序。
 export function sourceParts(content, answer) {
   const size = 6
@@ -23,8 +25,7 @@ export function sourceParts(content, answer) {
   for(let i=0;i<=text.length-size;i++) matches.add(text.slice(i,i+size).join(''))
   const parts = []
   // 保留题干用于阅读，但不把疑问句、练习题当作支持结论的原文。
-  const sentences = content.match(/[^。！？!?\n]*[。！？!?\n]|[^。！？!?\n]+$/gu) ?? []
-  for(const sentence of sentences) {
+  for(const sentence of sentences(content)) {
     const skip = /[?？]$|(?:测试问题|思考题|练习题|例题|习题)\s*[：:]/u.test(sentence)
     const chars = Array.from(sentence)
     let end = 0
@@ -36,6 +37,25 @@ export function sourceParts(content, answer) {
     }
   }
   return parts
+}
+
+// 取连续匹配最长的位置所在的原句。无匹配时展示片段开头，不拼接模型文字。
+export function sourceExcerpt(content, answer) {
+  let longest = 0, offset = 0, anchor = 0
+  for (const {text, marked} of sourceParts(content, answer)) {
+    const first = text.search(/[^\s。！？!?]/u)
+    if (marked && first >= 0 && text.trim().length > longest) {
+      longest = text.trim().length
+      anchor = offset + first
+    }
+    offset += text.length
+  }
+  let end = 0
+  for (const sentence of sentences(content)) {
+    end += sentence.length
+    if (end > anchor && sentence.trim()) return sentence.trim()
+  }
+  return content.trim()
 }
 
 const stamp = new Intl.DateTimeFormat('zh-CN', {

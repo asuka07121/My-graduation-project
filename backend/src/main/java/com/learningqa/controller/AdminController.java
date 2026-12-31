@@ -56,7 +56,7 @@ public class AdminController {
     @Transactional
     public void remove(@PathVariable String code) {
         found(!db.queryForList("SELECT id FROM study_course WHERE code=? FOR UPDATE",code).isEmpty());
-        for (String table:List.of("learning_document","study_attempt","study_mistake")) {
+        for (String table:List.of("learning_document","study_attempt","study_mistake","qa_topic")) {
             if (db.queryForObject("SELECT COUNT(*) FROM "+table+" WHERE course_code=?",Integer.class,code)>0)
                 throw new ResponseStatusException(HttpStatus.CONFLICT,"该科目已有关联记录，请改为停用");
         }

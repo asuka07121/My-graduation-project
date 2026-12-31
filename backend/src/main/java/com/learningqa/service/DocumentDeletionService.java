@@ -56,6 +56,12 @@ public class DocumentDeletionService {
 
         stageFile(key);
         // 外键级联删除片段和向量，qa_history 保存独立的文件名及引用快照。
+        if (Boolean.TRUE.equals(jdbc.queryForObject("SELECT shared FROM learning_document WHERE id=?", Boolean.class, documentId))) {
+            jdbc.update("""
+                UPDATE qa_topic SET state='OPEN',revision=revision+1,verification=NULL,solution_document=NULL,
+                updated_at=CURRENT_TIMESTAMP WHERE solution_document=?
+                """,documentId);
+        }
         if (jdbc.update("DELETE FROM learning_document WHERE id = ? AND user_id = ?", documentId, userId) != 1) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "资料不存在");
         }

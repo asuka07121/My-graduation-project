@@ -6,7 +6,7 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
 import java.util.Map;
 
-@RestControllerAdvice(assignableTypes = {AdminController.class, NotebookController.class, PracticeController.class, StatisticsController.class})
+@RestControllerAdvice(assignableTypes = {OperationsController.class, ChatController.class, RagController.class, AdminController.class, NotebookController.class, PracticeController.class, StatisticsController.class})
 public class StudyErrors {
     @ExceptionHandler(ResponseStatusException.class)
     ResponseEntity<?> explain(ResponseStatusException e) {

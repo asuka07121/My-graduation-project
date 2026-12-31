@@ -1,0 +1,273 @@
+/* 主题与排版 */
+:root { --paper:#fdfcf9; --surface:#fdfcf9; --soft:#f4f5f4; --line:#e5e6e3; --ink:#212e40; --muted:#5e6978; --quiet:#687587; --accent:#345f97; --tint:#eaf0f9; --song:"Noto Serif SC","Source Han Serif SC","Songti SC","SimSun",serif }
+body { font-family:"Instrument Sans","Noto Sans SC","PingFang SC","Microsoft YaHei",sans-serif; font-size:14px }
+button.primary,a.primary { border-radius:10px; min-height:39px }
+
+/* 侧栏与课程 */
+.workspace .side { width:244px; background:#f5f5f2; padding:0 14px 10px; border-color:#e7e8e4 }
+.workspace .top,.workspace .bar { min-height:65px }
+.workspace .top { padding:0 2px 0 11px }
+.workspace .top .brand { font-size:21px; letter-spacing:.08em; color:#243951 }
+.workspace .top .brand svg { color:#496d9e; width:30px }
+.workspace .side .fresh { margin:9px 4px 16px; font-weight:550; background:#416692; box-shadow:0 1px 3px #1c39591c; min-height:38px; height:38px; justify-content:center; gap:9px; padding:0 13px; font-size:14px; border-radius:9px }
+.workspace .side .fresh:hover { background:#345780 }
+.course small,.group-label svg { margin-left:auto }
+.workspace .side nav { gap:2px }
+.workspace .side nav a,.workspace .side .recent a,.course,.course-files button { display:flex; align-items:center; width:100%; gap:12px; border-radius:8px; font-size:14px; color:#444e5a; padding:0 12px; height:35px; line-height:1.3; flex-shrink:0 }
+.workspace .side nav svg { stroke-width:1.65 }
+.workspace .side nav a.current { background:#e3eaf3; color:#315a8a; font-weight:600 }
+.workspace .side nav a:hover,.course:hover,.course-files button:hover { background:#eaece9 }
+.workspace .side .group-label,.workspace .side .recent h2 { display:flex; align-items:center; width:100%; font-size:12px; letter-spacing:.06em; color:#6a7581; font-weight:500; padding:14px 12px 4px }
+.group-label[aria-expanded=false] svg { transform:rotate(-90deg) }
+.course small { color:#737f8b; font-size:12px; font-variant-numeric:tabular-nums }
+.course-files { margin-left:16px; border-left:1px solid #d6d8db }
+.course-files button { font-size:12px }
+.workspace .side .recent { flex:1; margin:3px 0 0; padding:0; min-height:74px; border:0; margin-top:0 }
+.workspace .side .recent a { font-size:13px; height:31px; color:var(--muted) }
+.workspace .side .user-link { padding:12px 9px 4px; border-top:1px solid var(--line); border-radius:0; gap:12px; font-size:14px; font-weight:500; margin-bottom:3px }
+.role { font-size:11px; color:var(--muted); display:block }
+.workspace .portrait { background:#dfe7f3; border:1px solid #ccd9e8 }
+.workspace .side nav + .user-link { margin-top:auto }
+.workspace .side nav a,.workspace .side .course { gap:12px; color:#374251; font-weight:450; letter-spacing:.01em }
+.course>svg { margin:0 .5px }
+.course-files p { font-size:12px; padding:6px 12px; color:var(--muted) }
+.course-files button small { flex:none; margin-left:auto }
+.workspace .side nav .course-files button { gap:7px }
+.workspace .side .course.studying,.workspace .side .course[aria-expanded=true] { font-weight:550; color:var(--ink) }
+.workspace .side .course-files button:disabled { cursor:not-allowed }
+
+/* 模式切换 */
+.workspace .bar { padding:0 36px; background:var(--paper) }
+.workspace .bar .to-docs { min-height:34px; font-size:13px; border:1px solid #dddfdf; background:#fff; padding:6px 12px; color:#36577f; border-radius:8px; font-weight:500 }
+.workspace .bar .to-docs:hover { background:var(--tint) }
+.desk-tabs { display:flex; align-items:center; gap:6px }
+.desk-tabs button { display:flex; align-items:center; gap:9px; padding:0 3px; border-radius:0; font-size:14px; color:var(--muted); white-space:nowrap; position:relative; align-self:stretch; font-weight:500 }
+.desk-tabs [aria-pressed=true] { font-weight:600; color:var(--accent) }
+.workspace .desk-tabs { align-self:stretch; gap:26px }
+.desk-tabs button[aria-pressed=true],.desk-tabs button:hover { background:transparent; color:var(--accent) }
+.desk-tabs button[aria-pressed=true]::after { content:""; position:absolute; inset:auto 0 -1px; height:3px; background:#466d9e; border-radius:4px 4px 0 0 }
+
+/* 提问与选材 */
+.workspace .qa:not(.started) { padding:clamp(60px,14vh,178px) 46px 46px }
+.workspace .qa .intro,.workspace .qa .composer,.workspace .quick-docs { width:min(100%,798px); margin:0 auto; flex-shrink:0 }
+.workspace .qa .intro { display:flex; align-items:center; justify-content:space-between; gap:10px; padding:0 0 24px; text-align:left }
+.workspace .intro .academy { width:49%; max-width:410px; margin:0 -3px -10px 0; color:#486d99 }
+.intro-type p { font-size:14px; color:var(--accent); margin:0 0 12px; letter-spacing:.12em; font-weight:500 }
+.workspace .intro-type h1 { font-size:clamp(29px,2.65vw,38px); line-height:1.46; letter-spacing:.018em; font-family:var(--song); font-weight:700; -webkit-text-stroke:0; color:#20344c; white-space:nowrap }
+.workspace .qa .composer { padding:0 }
+.workspace #ask-form { padding:20px 20px 17px; border:1px solid #cdd6e1; border-radius:18px; background:#fff; box-shadow:0 2px 5px #1e416307,0 12px 35px #25394d0a; position:relative }
+.workspace #ask-form:focus-within { border-color:#7293bb; box-shadow:0 0 0 3px #e8edf4,0 8px 22px #13386209 }
+.workspace #ask-form:has(textarea:focus-visible) { outline:0 }
+.workspace #ask-form textarea { padding:1px 3px; margin:0 0 14px; min-height:79px; line-height:1.65; color:#202a39; font-size:16px }
+.workspace .qa .hint { font-size:12px; line-height:1.7; margin-top:12px; color:#697788; letter-spacing:.01em }
+.workspace #ask-form .choose { border-radius:9px; background:#f4f6f9; color:#445d7c; min-height:33px; padding-left:11px; border:1px solid #e7ebf1; gap:8px }
+.workspace #ask-form .go { width:38px; height:38px; border-radius:50% }
+.workspace #ask-form .go:disabled { background:#e5ebf3; color:#607b9d }
+.workspace .qa .quick-docs { margin-top:49px }
+.quick-docs header,.quick-docs header a { display:flex; align-items:center; gap:9px }
+.quick-docs header { justify-content:space-between; padding:0 0 13px }
+.quick-docs h2 { font-size:16px; font-weight:550 }
+.quick-docs header a,.quick-docs p,.quick-docs button small { font-size:13px; color:var(--muted) }
+.quick-docs header a svg { transform:rotate(45deg) }
+.quick-docs header a:hover { color:var(--accent) }
+.workspace .qa.started .composer { padding:10px 36px 16px; width:min(100%,850px) }
+.workspace .qa.started #ask-form { padding:14px 16px }
+.workspace .qa.started textarea#question { min-height:32px; margin-bottom:8px; width:calc(100% - 35px); font-size:15px }
+.workspace #ask-form .modes { position:absolute; right:15px; top:10px }
+.workspace #ask-form .fold { color:#667688; padding:6px; min-height:26px }
+.workspace .library .file-icon { background:transparent; color:#547198; border-radius:10px }
+.workspace .intro-type p { margin:12px 0 0; color:var(--muted); letter-spacing:.03em; font-size:15px; font-weight:400 }
+.workspace #ask-form textarea::placeholder { color:#788392 }
+.workspace #ask-form .choose:hover { background:#ebf0f7 }
+.workspace #ask-form .choose .el-select { width:220px }
+.action,.enter-key { display:inline-flex; gap:12px; align-items:center }
+.enter-key { font:13px "Instrument Sans",sans-serif; gap:5px; color:#737e89 }
+.notice-icon { margin:-2px 6px 0 0 }
+.quick-docs header a { gap:4px; font-size:13px; color:#4d6887 }
+.file-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,244px),1fr)); gap:14px }
+.file-grid button { display:flex; align-items:center; gap:14px; padding:18px 16px; border:1px solid #e1e4e6; border-radius:12px; background:white; min-width:0 }
+.file-grid .file-info { min-width:0 }
+.file-info strong,.file-info small { display:block }
+.file-info strong { font-weight:500; font-size:14px }
+.file-info small { margin-top:4px; font-size:12px; color:var(--muted) }
+.file-grid .selector { margin-left:auto; flex:none; display:grid; place-items:center; border-radius:50%; width:17px; height:17px; border:1px solid #cdd4dc }
+.file-grid button[aria-pressed=true] { border-color:#9bb3d0; background:#f3f7fc }
+.file-grid [aria-pressed=true] .selector { background:#4b70a0; border-color:#4b70a0 }
+.file-grid .selector svg { color:#fff; stroke-width:2.6 }
+.file-grid button:hover { border-color:#88a7cf; box-shadow:0 2px 8px #334f760a }
+.workspace .library .file-icon svg { width:34px; height:40px }
+.workspace .quick-docs p a { color:var(--accent) }
+.workspace .quick-docs p a:hover { text-decoration:underline }
+.workspace .qa .quick-docs .file-info small { overflow-wrap:anywhere }
+.workspace .quick-docs .file-grid button:focus-visible { outline-offset:2px }
+
+/* 阅读与引用 */
+:is(.workspace,.sample-page) .reading article { max-width:854px; padding:clamp(30px,5vh,60px) 34px 30px }
+:is(.workspace,.sample-page) .reading .context { color:#536a82; font-size:13px; gap:7px; font-weight:450 }
+:is(.workspace,.sample-page) .reading h1 { font-size:clamp(22px,1.8vw,27px); margin:16px 0 32px; color:#1c2839; letter-spacing:.005em; line-height:1.48; font-weight:650 }
+:is(.workspace,.sample-page) .reading article h2 { font-size:14px; letter-spacing:.03em; color:#3e6391 }
+:is(.workspace,.sample-page) .reading .prose { font-size:16px; line-height:1.95; letter-spacing:.012em; max-width:100%; color:#263449 }
+:is(.workspace,.sample-page) .reading .prose strong { color:#1e2a3f }
+:is(.workspace,.sample-page) .reading .prose .cite { padding:1px 5px; font-size:13px; margin-inline:3px; border-radius:5px; background:#e6eef9; color:#315e94; vertical-align:2px; font-weight:600 }
+.answer-actions,:is(.workspace,.sample-page) .answer-actions .save-links { display:flex; gap:18px; align-items:center; margin:0; flex-wrap:wrap }
+:is(.workspace,.sample-page) .answer-actions button { font-size:13px; color:#5f6e80; font-weight:450; gap:6px }
+:is(.workspace,.sample-page) .answer-actions button:hover { color:var(--accent) }
+:is(.workspace,.sample-page) .reading .sources { margin-top:20px; padding-top:22px }
+:is(.workspace,.sample-page) .reading .source-row { background:#fff; border:1px solid #e0e4e6; padding:15px 17px; display:grid; grid-template-columns:auto minmax(0,1fr) auto auto; gap:9px 10px; align-items:center; border-radius:12px }
+:is(.workspace,.sample-page) .reading .source-row[aria-expanded=true] { background:#f4f7fc; border-color:#bacde4 }
+:is(.workspace,.sample-page) .reading .feedback { border:0; padding-top:0; margin-top:20px; font-size:13px }
+:is(.workspace,.sample-page) .reading .source-pane { background:#f6f6f2; border-color:var(--line) }
+:is(.workspace,.sample-page) .source-pane header { font-size:16px; padding:17px 18px 11px 24px; color:#263b55; gap:9px }
+:is(.workspace,.sample-page) .source-content .paper { border:1px solid var(--line); box-shadow:0 2px 8px #21304e05; border-radius:12px; padding:24px 21px 19px; background:#fff; border-color:#e2e3dd }
+:is(.workspace,.sample-page) .paper h3 { display:flex; gap:8px; align-items:center; font-size:15px; font-weight:550; color:#2c4057 }
+:is(.workspace,.sample-page) .paper .place { margin:6px 0 18px; padding-bottom:11px; font-size:13px; margin-top:8px }
+:is(.workspace,.sample-page) .paper blockquote { font-size:15px; line-height:2.02; color:#334050; font-family:var(--song); font-weight:500; letter-spacing:.018em; text-align:justify }
+:is(.workspace,.sample-page) .paper .paper-save { display:flex; font-size:13px; margin-top:18px; gap:6px; font-weight:500 }
+:is(.workspace,.sample-page) .source-pane :is(mark,.swatch) { background:#f8e8b3 }
+:is(.workspace,.sample-page) .source-pane .note { font-size:12px; padding-top:15px; color:#626e7e }
+:is(.workspace,.sample-page) .source-pane .note+.note { padding-top:6px }
+:is(.workspace,.sample-page) .reading article .answer-label { margin-bottom:16px; font-weight:600; gap:8px; font-size:15px; color:#345c8b }
+:is(.workspace,.sample-page) .reading .prose .cite:hover { background:#d6e4f6 }
+:is(.workspace,.sample-page) .answer-actions,:is(.workspace,.sample-page) .answer-actions .save-links { gap:20px }
+:is(.workspace,.sample-page) .sources h3 { font-size:14px }
+:is(.workspace,.sample-page) .reading .source-row b,.ref-no { color:#305b93; background:#e4edf8; border-radius:5px; font-size:13px; padding:2px 7px; font-weight:600 }
+.source-row .source-title { font-weight:500 }
+.source-excerpt { grid-column:2/-1; font-size:14px; color:#536174; line-height:1.8; overflow:hidden; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical }
+:is(.workspace,.sample-page) .reading .source-row:hover { background:#eff4fb; border-color:#b2c6e1 }
+:is(.workspace,.sample-page) .reading .feedback .votes { gap:11px }
+:is(.workspace,.sample-page) .source-pane header>svg { color:#486991 }
+:is(.workspace,.sample-page) .paper mark { background:linear-gradient(transparent 10%,#ffedaf 10% 95%,transparent 95%); color:#302e24; box-decoration-break:clone }
+:is(.workspace,.sample-page) .source-pane .swatch { border-radius:2px }
+:is(.workspace,.sample-page) .reading .hit { line-height:1.9; font-size:15px }
+:is(.workspace,.sample-page) .reading .hit .text-link { font-size:13px; margin-top:10px }
+:is(.workspace,.sample-page) .reading .paper h3 { overflow-wrap:anywhere }
+
+/* 资料和学习记录 */
+.workspace .study-page,.workspace .content-width { width:min(100%,1040px); padding:48px 56px 80px; padding-top:52px }
+.workspace :is(.study-page,.content-width) h1 { font-size:26px; letter-spacing:.01em; color:#233045; font-weight:600 }
+.workspace .documents li { padding:21px 4px; padding-block:22px }
+.workspace .library .stage { color:#447564 }
+.workspace .history .row,.workspace .study-row { border-color:var(--line) }
+.workspace .library .row-actions button { font-size:13px }
+
+/* 账号入口 */
+.auth .cover { --brand-color:#2f527f; --leaf-color:#c39249; --surface:#f0f3f5; background:var(--surface); color:#223750; border-right:1px solid #e0e4e8 }
+.auth .cover .copy h2 { font-family:var(--song); font-size:clamp(38px,3.6vw,64px); letter-spacing:.035em; line-height:1.48; -webkit-text-stroke:0; font-weight:650 }
+.auth .cover .copy p,.auth .cover .descriptor { color:#566678 }
+.auth .cover .descriptor { border-color:#c7cfdb }
+.auth .cover .book-art { width:88%; margin:clamp(45px,9vh,115px) 0 0; max-width:700px; margin-top:clamp(40px,7vh,96px); color:#496d99 }
+.auth .auth-main { background:var(--paper) }
+.auth .form-wrap { max-width:378px }
+.auth .form-wrap h1 { font-size:29px; color:#25344a }
+.auth .identities button[aria-pressed=true] { color:#335a8c }
+.auth .identities { background:#eceff1 }
+.auth .form-wrap .submit { min-height:46px; border-radius:10px; box-shadow:0 2px 4px #203d6514 }
+.auth .form-wrap .example { top:calc(100% + 32px) }
+.auth .cover .copy p { line-height:1.9; font-size:15px }
+.auth .form-wrap input { background:white }
+
+@media (max-height:875px) and (min-width:851px) {
+  .workspace .side .recent { display:none }
+  .workspace .side .user-link { margin-top:auto }
+  .workspace .side nav a,.workspace .side .course { height:32px }
+  .workspace .side .group-label { padding-top:9px }
+}
+
+@media (max-width:1050px) {
+  .workspace .qa:not(.started) { padding:70px 28px 32px }
+  .workspace .bar { padding:0 18px }
+}
+
+@media (max-width:850px) {
+  .workspace .bar { padding:0 12px; gap:8px; min-height:58px }
+  .desk-tabs button { padding:0 5px }
+  .workspace .side nav a,.workspace .side .course { height:40px }
+  .workspace .side .recent { flex:none; min-height:82px }
+}
+
+@media (max-width:820px) {
+  .auth .cover { height:clamp(102px,15dvh,150px) }
+  .auth .cover-body { width:min(56%,320px); right:4%; justify-content:center }
+  .auth .cover .book-art { margin:0; width:100% }
+}
+
+@media (max-width:720px) {
+  .workspace .qa:not(.started) { padding:36px 18px 25px }
+  .workspace .qa .intro { display:flex; padding-bottom:17px; flex-direction:column-reverse; align-items:start; gap:18px }
+  .workspace .intro-type h1 { font-size:27px; white-space:normal }
+  .workspace .intro .academy { width:min(85%,295px); margin:0 auto }
+  .workspace .intro-type p { display:none }
+  .workspace .qa .quick-docs { margin-top:29px }
+  .workspace .qa.started .composer { padding:6px 14px 12px }
+  .workspace #ask-form { padding:14px }
+  .workspace .study-page,.workspace .content-width { padding:25px 20px 36px }
+  .workspace :is(.study-page,.content-width) h1 { font-size:22px }
+  :is(.workspace,.sample-page) .reading article { padding:24px 16px }
+  :is(.workspace,.sample-page) .reading h1 { font-size:21px; text-wrap:pretty; margin:13px 0 21px }
+  :is(.workspace,.sample-page) .reading .prose { font-size:15px; letter-spacing:0 }
+  .workspace .bar .to-docs span,.desk-tabs svg { display:none }
+  .workspace .bar .to-docs { padding:7px }
+  .workspace .bar { padding:0 10px 0 4px; gap:6px }
+  .desk-tabs { gap:0 }
+  .desk-tabs button { padding:0 2px; font-size:13px }
+  .workspace .qa .hint { margin-top:8px; font-size:11px }
+  :is(.workspace,.sample-page) .source-pane header { padding:11px 14px 4px 18px }
+  :is(.workspace,.sample-page) .reading .answer-actions { gap:4px 16px }
+  .auth .auth-main { padding:32px 26px }
+  .workspace .desk-tabs { gap:13px }
+  .workspace .notice-icon,.enter-key { display:none }
+  .workspace .qa.started .composer { padding-bottom:max(12px,env(safe-area-inset-bottom)) }
+  :is(.workspace,.sample-page) .reading .prose .cite { padding:1px 4px; font-size:12px; margin-inline:1px }
+  :is(.workspace,.sample-page) .reading .source-row { gap:8px; padding:12px }
+  .source-excerpt { grid-column:1/-1; font-size:13px }
+  :is(.workspace,.sample-page) .answer-actions,:is(.workspace,.sample-page) .answer-actions .save-links { gap:12px }
+  :is(.workspace,.sample-page) .answer-actions button { font-size:12px }
+  :is(.workspace,.sample-page) .reading .feedback .votes { gap:5px }
+  :is(.workspace,.sample-page) .source-content .paper { padding:20px }
+  .file-grid { gap:10px }
+  .file-grid button { padding:14px }
+}
+
+@media (max-width:380px) {
+  .workspace .desk-tabs { gap:9px }
+  .workspace .bar { padding-inline:3px 6px; gap:3px }
+  :is(.workspace,.sample-page) .reading .answer-actions { gap:4px 10px }
+}
+
+@media (min-width:1051px) {
+  .workspace { --reading-width:clamp(340px,32%,444px) }
+  .workspace .qa:has(.expanded) { padding-right:var(--reading-width) }
+  :is(.workspace,.sample-page) .reading .source-pane { width:var(--reading-width, clamp(340px, 32%, 444px)) }
+}
+
+@media (min-width:721px) and (max-width:1210px) {
+  .qa.started .enter-key { display:none }
+  :is(.workspace,.sample-page) .reading article { padding-inline:22px }
+}
+
+@media (min-width:851px) and (max-width:900px) {
+  .workspace .bar { padding:0 17px }
+  .workspace .desk-tabs { gap:16px }
+}
+
+@media (max-width:360px) {
+  .workspace .desk-tabs { gap:7px }
+  .workspace .bar { gap:1px }
+}
+
+@media (max-height:745px) and (min-width:851px) {
+  .workspace .qa:not(.started) { padding-top:35px }
+  .workspace .qa .quick-docs { margin-top:24px }
+  .workspace .side nav a,.workspace .side .course { height:30px }
+  .workspace .side .group-label { padding-top:6px }
+}
+
+@media (max-width:480px) {
+  .workspace .bar .to-docs { flex-shrink:0 }
+}
+
+@media (max-height:540px) {
+  .workspace .qa:not(.started) { padding-top:12px }
+  .workspace .qa .intro { display:none }
+  .workspace .qa .quick-docs { margin-top:18px }
+}

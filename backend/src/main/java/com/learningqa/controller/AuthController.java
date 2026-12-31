@@ -24,7 +24,7 @@ public class AuthController {
         this.revocations = revocations;
     }
 
-    public record Credentials(String username, String password) {
+    public record Credentials(String username, String password, String role) {
         @Override public String toString() { return "Credentials[redacted]"; }
     }
 
@@ -72,6 +72,9 @@ public class AuthController {
     @PostMapping("/login")
     public ResponseEntity<AccountService.Login> login(@RequestBody Credentials request) {
         var result = accounts.login(request.username(), request.password());
+        if (request.role() != null && !request.role().equals(result.user().role())) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "账号与所选身份不符，请切换登录身份");
+        }
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(result);
     }
 

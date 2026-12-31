@@ -57,7 +57,7 @@ class AccountTest {
     @BeforeAll
     static void migrate(@Autowired JdbcTemplate jdbc) {
         jdbc.execute("""
-                CREATE TABLE learning_document (id BIGINT AUTO_INCREMENT PRIMARY KEY,
+                CREATE TABLE learning_document (id BIGINT AUTO_INCREMENT PRIMARY KEY, shared BOOLEAN DEFAULT FALSE,
                     original_name VARCHAR(255), storage_key VARCHAR(255), course_code VARCHAR(10),
                     file_size BIGINT, status VARCHAR(20), created_at TIMESTAMP)
                 """);
@@ -335,5 +335,29 @@ class AccountTest {
         assertEquals(originalIds, jdbc.queryForList("SELECT id FROM document_chunk WHERE document_id=? ORDER BY id",
                 Long.class, id));
         verifyNoInteractions(embeddings, deepSeek);
+    }
+    @Test @org.springframework.transaction.annotation.Transactional
+    void loginRoleMustMatchAndStudentMayOnlyReadSharedDocuments() throws Exception {
+        String student=registerAndLogin("scope_student");
+        registerAndLogin("scope_admin");
+        jdbc.update("UPDATE app_user SET role_code='ADMIN' WHERE username='scope_admin'");
+        String admin="Bearer "+mapper.readTree(auth("login","scope_admin","study-408-pass")
+            .andReturn().getResponse().getContentAsByteArray()).get("token").asText();
+        mvc.perform(post("/api/auth/login").contentType("application/json")
+            .content(mapper.writeValueAsBytes(Map.of("username","scope_student","password","study-408-pass","role","ADMIN"))))
+            .andExpect(status().isForbidden()).andExpect(jsonPath("$.token").doesNotExist());
+        // 即使上传者后来被撤销管理员权限，也不能通过学生端写公共资料。
+        long user=jdbc.queryForObject("SELECT id FROM app_user WHERE username='scope_student'",Long.class);
+        jdbc.update("INSERT INTO learning_document(user_id,original_name,shared,status) VALUES(?, 'shared.pdf',TRUE,'READY'),(?, 'personal.pdf',FALSE,'READY')",user,user);
+        long shared=jdbc.queryForObject("SELECT id FROM learning_document WHERE user_id=? AND shared=TRUE",Long.class,user);
+        long privateId=jdbc.queryForObject("SELECT id FROM learning_document WHERE user_id=? AND shared=FALSE",Long.class,user);
+        mvc.perform(get("/api/admin/documents").header("Authorization",admin)).andExpect(status().isOk())
+            .andExpect(jsonPath("$.length()").value(1)).andExpect(jsonPath("$[0].shared").value(true));
+        mvc.perform(get("/api/documents").header("Authorization",student)).andExpect(jsonPath("$.length()").value(2));
+        mvc.perform(delete("/api/admin/documents/"+privateId).header("Authorization",admin)).andExpect(status().isNotFound());
+        mvc.perform(delete("/api/documents/"+shared).header("Authorization",student)).andExpect(status().isNotFound());
+        mvc.perform(post("/api/documents/"+shared+"/chunks").header("Authorization",student)).andExpect(status().isNotFound());
+        mvc.perform(post("/api/documents/"+shared+"/embeddings").header("Authorization",student)).andExpect(status().isNotFound());
+        mvc.perform(get("/api/admin/documents").header("Authorization",student)).andExpect(status().isForbidden());
     }
 }

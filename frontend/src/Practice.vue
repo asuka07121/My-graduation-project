@@ -122,7 +122,7 @@ function retry(row){
    <p v-if="study.loadError" class="error">{{study.loadError}} <button class="text-link" @click="study.loadDocs()">刷新资料</button></p>
    <form v-if="docs.length" @submit.prevent="generate">
     <fieldset class="settings" :disabled="!!busy">
-     <label class="study-field full">练习资料<select required v-model="form.documentId"><option disabled :value="null">选择已建库资料</option><option v-for="doc in docs" :key="doc.id" :value="doc.id">{{doc.originalName}}</option></select></label>
+     <label class="study-field full">练习资料<select required v-model="form.documentId"><option disabled :value="null">选择已建库资料</option><option v-for="doc in docs" :key="doc.id" :value="doc.id">{{doc.shared?'公共 · ':''}}{{doc.originalName}}</option></select></label>
      <label class="study-field full">知识点（选填）<input v-model.trim="form.topic" placeholder="例如 死锁的必要条件，留空则从全文取样" maxlength="100"></label>
      <label class="study-field">难度<select v-model="form.difficulty"><option>基础</option><option>提高</option><option>综合</option></select></label>
      <label class="study-field">计划题数<input type="number" min="1" max="10" required v-model.number="form.count"></label>
@@ -132,7 +132,7 @@ function retry(row){
       <span v-if="!form.types.length" class="error"> 请至少选择一种题型</span></div>
     </fieldset>
    </form>
-   <p v-else-if="!busy&&!study.loadError" class="study-empty">请先在 <RouterLink class="text-link" to="/library">知识库</RouterLink> 完成资料建库。</p>
+   <p v-else-if="!busy&&!study.loadError" class="study-empty">请先在 <RouterLink class="text-link" to="/library">个人知识库</RouterLink> 建库或使用 <RouterLink class="text-link" to="/public-library">公共资料</RouterLink>。</p>
    <h2 class="study-section">练习记录</h2>
    <div v-for="row in list.slice(0,20)" :key="row.id" class="study-row study-line">
     <div><h3>{{row.title}}</h3><small>{{row.createdAt.slice(0,16)}} · {{row.retry?'错题重练':'首次练习'}} · {{row.correct===null?'待作答 '+row.total+' 题':'答对 '+row.correct+' / '+row.total+' 题'}}</small></div>

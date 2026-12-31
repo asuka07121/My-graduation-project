@@ -2,7 +2,7 @@
 import {ref, watch} from 'vue'
 import {useRoute} from 'vue-router'
 import {api} from './api.js'
-import Reading from './Reading.vue'
+import Thread from './Thread.vue'
 
 const route=useRoute()
 const result=ref(null)
@@ -14,12 +14,12 @@ watch([()=>route.params.id, retry], async ([id],_,cleanup)=>{
   cleanup(()=>controller.abort())
   result.value=null
   error.value=''
-  try{result.value=await api('/history/'+id,{signal:controller.signal})}
+  try{result.value=await api('/history/'+id+'/turns',{signal:controller.signal})}
   catch(e){if(!e.cancelled) error.value=e.message}
 },{immediate:true})
 </script>
 <template>
-  <Reading v-if="result" :result="result" historic/>
+  <Thread v-if="result?.length" :turns="result" historic/>
   <div v-else class="detail-state" role="status">
    {{error||'正在读取记录…'}}
    <button v-if="error" class="text-link" @click="retry++">重试</button>

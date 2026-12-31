@@ -6,6 +6,7 @@ import Auth from './Auth.vue'
 import { useStudy } from './store.js'
 import './base.css'
 import './study.css'
+import './desk.css'
 
 const router = createRouter({
   history: createWebHashHistory(),
@@ -22,6 +23,9 @@ const router = createRouter({
     { path: '/history', name: 'history', component: () => import('./History.vue'), meta: { title: '历史记录' } },
     { path: '/history/:id(\\d+)', name: 'detail', component: () => import('./Detail.vue'), meta: { title: '历史记录' } },
     { path: '/admin', name: 'admin', component: () => import('./Stats.vue'), meta: { title: '数据看板', admin: true } },
+    { path: '/admin/library', name:'manageLibrary',component:()=>import('./Documents.vue'),meta:{title:'公共知识库',admin:true} },
+    { path: '/public-library', name:'shared',component:()=>import('./Documents.vue'),meta:{title:'公共知识库'} },
+    { path: '/admin/gaps', name:'gaps',component:()=>import('./Gaps.vue'),meta:{title:'待补充知识',admin:true} },
     { path: '/admin/users', name: 'users', component: () => import('./Admin.vue'), meta: { title: '用户管理', admin: true } },
     { path: '/admin/courses', name: 'courses', component: () => import('./Admin.vue'), meta: { title: '科目管理', admin: true } },
     { path: '/stars', name: 'stars', component: () => import('./Notebook.vue'), meta: { title: '我的收藏', admin: false } },

@@ -43,7 +43,7 @@ async function load(append=false) {
   const limit=append?20:Math.min(100,Math.max(20,filtered.value.length))
   const beforeId=append?filtered.value.at(-1)?.id:undefined
   try {
-    const list=await api('/history',{params:{mode:mode.value,limit,beforeId},signal:controller.signal})
+    const list=await api('/history',{params:{mode:mode.value,limit,beforeId,grouped:true},signal:controller.signal})
     if(controller.signal.aborted) return
     filtered.value=append?[...filtered.value,...list]:list
     hasMore.value=list.length===limit
@@ -67,7 +67,8 @@ async function remove() {
   busy.value=true
   const id=target.value.id
   try{
-    await api('/history/'+id,{method:'DELETE'})
+    await api('/history/'+id,{method:'DELETE',params:target.value.turns>1?{all:true}:undefined})
+    study.forget(id)
     if (!study.user || !modal.value) return
     study.historySerial++
     study.historyBusy=false
@@ -98,7 +99,7 @@ async function remove() {
       </section>
       <div v-for="item in rows" :key="item.id" class="row">
         <RouterLink :to="'/history/'+item.id">
-          <strong class="truncate">{{item.question}}</strong>
+          <strong class="truncate">{{item.turns>1?item.turns+' 轮 · ':''}}{{item.question}}</strong>
           <span><span class="kind">{{item.mode==='CHAT'?'普通问答':'资料问答'}}</span><time>{{when(item.createdAt)}}</time>
             <span v-if="item.documentName" class="truncate filename" :title="item.documentName">{{item.documentName}}</span>
           </span>
@@ -110,9 +111,9 @@ async function remove() {
       <button v-else-if="more && !loadError" class="secondary more" @click="load(true)">加载更早的记录</button>
     </div>
     <dialog ref="modal" aria-labelledby="confirm-history" @cancel="busy && $event.preventDefault()">
-      <h2 id="confirm-history">删除这条问答记录？</h2>
+      <h2 id="confirm-history">{{target?.turns>1?'删除整段对话（共 '+target.turns+' 轮）？':'删除这条问答记录？'}}</h2>
       <p class="truncate">{{target?.question}}</p>
-      <p>这条回答和历史引用快照将被删除，无法恢复。独立保存的收藏、笔记、练习和错题会保留。</p>
+      <p>所选对话的回答和历史引用快照将被删除，无法恢复。已保存的收藏、笔记、练习和错题会保留，评价和累计统计不变。</p>
       <p v-if="error" class="error" role="alert">{{error}}</p>
       <footer><button class="secondary" autofocus :disabled="busy" @click="modal.close()">取消</button><button class="primary" :disabled="busy" @click="remove">确认删除</button></footer>
     </dialog>

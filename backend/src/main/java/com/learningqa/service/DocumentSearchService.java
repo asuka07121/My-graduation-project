@@ -31,7 +31,7 @@ public class DocumentSearchService {
         if (question == null || question.isBlank() || question.length() > 2000 || topK < 1 || topK > 20) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "问题长度应为 1 到 2000，topK 应为 1 到 20");
         }
-        if (jdbc.queryForList("SELECT id FROM learning_document WHERE id = ? AND user_id = ?",
+        if (jdbc.queryForList("SELECT id FROM learning_document WHERE id = ? AND (user_id = ? OR shared=TRUE)",
                 Long.class, documentId, userId).isEmpty()) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "资料不存在");
         }
@@ -49,7 +49,7 @@ public class DocumentSearchService {
                 FROM document_chunk c
                 JOIN learning_document d ON d.id = c.document_id
                 LEFT JOIN document_embedding e ON e.chunk_id = c.id AND e.model_name = ?
-                WHERE c.document_id = ? AND d.user_id = ?
+                WHERE c.document_id = ? AND (d.user_id = ? OR d.shared=TRUE)
                 """, (rs, i) -> {
             String json = rs.getString("embedding");
             if (json == null || rs.getInt("dimension") != questionVector.length) {

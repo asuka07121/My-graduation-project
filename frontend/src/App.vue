@@ -1,9 +1,10 @@
 <script setup>
 import { computed, nextTick, ref, watch, onBeforeUnmount } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { PanelLeft, Search, X, Menu, LibraryBig, MessagesSquare, History, SquarePen, ChevronRight, FileText, Plus, BookOpenText } from 'lucide-vue-next'
-import { useStudy } from './store.js'
+import { Upload, PanelLeft, BookMarked, Search, X, Menu, LibraryBig, MessagesSquare, History, SquarePen, ChevronRight, FileText, Plus, BookOpenText } from 'lucide-vue-next'
+import { canQuery, useStudy } from './store.js'
 import {Users, NotebookPen, Bookmark, ChartColumn, ListChecks, BookOpenCheck, Layers} from 'lucide-vue-next'
+import {ChevronDown} from 'lucide-vue-next'
 import Brand from './Brand.vue'
 
 const route = useRoute()
@@ -16,19 +17,56 @@ const sidebar = ref()
 const admin = computed(()=>study.user?.role==='ADMIN')
 const links = computed(()=>admin.value ? [
   {name:'admin',label:'数据看板',icon:ChartColumn},
+  {name:'manageLibrary',label:'公共知识库',icon:LibraryBig},
+  {name:'gaps',label:'待补充知识',icon:ListChecks},
   {name:'users',label:'用户管理',icon:Users},
   {name:'courses',label:'科目管理',icon:Layers},
 ] : [
   {name:'ask', label:'智能问答', icon:MessagesSquare},
-  {name:'search', label:'语义检索', icon:Search},
-  {name:'library', label:'知识库', icon:LibraryBig},
   {name:'history', label:'历史记录', icon:History},
-  {name:'stars',label:'我的收藏',icon:Bookmark},
+  {name:'library', group:'资料库', label:'个人知识库', icon:LibraryBig},
+  {name:'shared', label:'公共知识库',icon:BookOpenText},
+  {name:'stars',group:'学习空间',label:'我的收藏',icon:Bookmark},
   {name:'notes',label:'学习笔记',icon:NotebookPen},
-  {name:'practice',label:'智能练习',icon:ListChecks},
+  {name:'practice',group:'练习与分析',label:'智能练习',icon:ListChecks},
   {name:'mistakes',label:'错题本',icon:BookOpenCheck},
   {name:'stats',label:'学习统计',icon:ChartColumn},
 ])
+const courseOpen = ref(true)
+const selectedCourse = ref('')
+const courseColors = ['#6889c3','#bb8c61','#699e88','#9783b9']
+const courseDocs = computed(() => {
+  const groups = new Map(study.courses.map(c => [c.code, {...c, docs:[]}]))
+  for (const doc of study.documents) groups.get(doc.courseCode)?.docs.push(doc)
+  return [...groups.values()]
+})
+const modes = [
+  {id:'RAG', label:'资料问答', icon:BookOpenText},
+  {id:'CHAT', label:'普通问答', icon:MessagesSquare},
+  {id:'SEARCH', label:'语义检索', icon:Search},
+]
+const onDesk = computed(() => ['ask','search'].includes(route.name))
+const documentMode = computed(() => route.name === 'search' ? 'SEARCH' : 'RAG')
+async function openMode(mode) {
+  if (mode !== 'SEARCH') study.switchMode(mode)
+  await router.push(mode === 'SEARCH' ? '/search' : '/')
+  await nextTick()
+  document.querySelector('#question, .composer .reopen')?.focus()
+}
+function useDoc(doc) {
+  const mode = documentMode.value
+  const space = study.spaces[mode]
+  if (space.running || study.documentBusy[doc.id] || !canQuery(doc)) return
+  // 切换资料时清空旧引用和对话上下文，同时保留还未发送的问题。
+  const draft = space.draft
+  study.resetQuestion(mode, doc.id)
+  study.spaces[mode].draft = draft
+  openMode(mode)
+}
+watch(() => study.user?.id, () => {
+  selectedCourse.value = ''
+  courseOpen.value = true
+})
 let timer
 watch(() => route.name, () => { study.message = '' })
 watch(() => study.message, msg => {
@@ -64,20 +102,41 @@ onBeforeUnmount(() => { clearTimeout(timer); mobile.removeEventListener('change'
       <p v-if="admin" class="admin-name">管理后台</p>
       <button v-else class="primary fresh" :disabled="study.spaces[study.lastAsk].running" @click="newQuestion"><SquarePen :size="17"/>新问答</button>
       <nav aria-label="主要功能">
-        <RouterLink v-for="item in links" :key="item.name" :to="{name:item.name}" :class="{current: route.name === item.name || (route.name==='detail' && item.name==='history')}">
-          <component :is="item.icon" :size="19"/>{{ item.label }}
-        </RouterLink>
+        <template v-for="item in links" :key="item.name">
+          <h2 v-if="item.group" class="group-label">{{ item.group }}</h2>
+          <RouterLink :to="{name:item.name}" :class="{current: (onDesk && item.name==='ask') || route.name===item.name || (route.name==='detail' && item.name==='history')}">
+           <component :is="item.icon" :size="17"/>{{item.label}}
+          </RouterLink>
+          <section v-if="item.name==='shared' && courseDocs.length" class="course-list">
+            <button class="group-label" :aria-expanded="courseOpen" @click.stop="courseOpen=!courseOpen">我的课程<ChevronDown :size="14"/></button>
+            <template v-if="courseOpen">
+              <div v-for="(c,i) in courseDocs" :key="c.code">
+               <button class="course" :class="{studying: onDesk && study.mode!=='CHAT' && c.docs.some(d=>d.id===study.active.selectedId)}" :aria-expanded="selectedCourse===c.code" @click.stop="selectedCourse=selectedCourse===c.code?'':c.code">
+                 <BookMarked :size="16" :style="{color:courseColors[i % courseColors.length]}"/><span class="truncate">{{c.name}}</span><small v-if="c.docs.length">{{c.docs.length}}</small>
+               </button>
+               <div class="course-files" v-if="selectedCourse===c.code">
+                <button v-for="d in c.docs" :key="d.id" :title="d.originalName"
+                  :disabled="study.spaces[documentMode].running || study.documentBusy[d.id] || !canQuery(d)"
+                  @click="useDoc(d)">
+                 <FileText :size="14"/><span class="truncate">{{ d.originalName }}</span><small v-if="study.documentBusy[d.id] || !canQuery(d)">{{ study.documentBusy[d.id] ? "处理中" : "待建库" }}</small>
+                </button>
+                <RouterLink v-if="!c.docs.length && c.enabled" :to="{name:'library',query:{upload:'1',course:c.code}}"><Plus :size="14"/>上传资料</RouterLink>
+                <p v-if="!c.docs.length && !c.enabled">科目已停用，暂无资料</p>
+               </div>
+              </div>
+            </template>
+          </section>
+        </template>
       </nav>
-      <section v-if="!admin" class="recent">
+      <section v-if="!admin && (study.history.length || study.historyError)" class="recent">
         <h2>最近提问</h2>
         <p v-if="study.historyError">暂时无法加载。<button class="text-link" @click="study.loadHistory()">重试</button></p>
-        <p v-else-if="!study.history.length">{{ study.historyBusy ? '正在加载…' : '提问后可在这里回顾。' }}</p>
         <RouterLink v-for="item in study.history.slice(0,8)" :key="item.id" :to="'/history/'+item.id" :title="item.question">
           <span class="truncate">{{ item.question }}</span>
         </RouterLink>
       </section>
       <RouterLink to="/account" class="user-link">
-        <span class="portrait">{{study.user.username[0].toUpperCase()}}</span><span class="truncate">{{study.user.username}}</span><ChevronRight :size="16"/>
+        <span class="portrait">{{study.user.username[0].toUpperCase()}}</span><span class="truncate">{{study.user.username}}<small class="role">{{admin?'管理员':'学生'}}</small></span><ChevronRight :size="16"/>
       </RouterLink>
     </aside>
     <div class="stage" :inert="drawer || undefined">
@@ -85,9 +144,14 @@ onBeforeUnmount(() => { clearTimeout(timer); mobile.removeEventListener('change'
         <button class="icon-btn mobile" ref="navToggle" aria-label="打开导航" @click="toggleDrawer(true)"><Menu :size="21"/></button>
         <button v-if="hidden" class="icon-btn wide" aria-label="展开侧栏" @click="hidden=false"><PanelLeft :size="19"/></button>
         <RouterLink v-if="route.name==='detail'" to="/history" class="trail">历史记录 <ChevronRight :size="15"/></RouterLink>
-        <b>{{route.name==='detail' ? '问答详情' : route.meta.title}}</b>
+        <div v-if="onDesk" class="desk-tabs" role="group" aria-label="选择学习方式">
+          <button v-for="mode in modes" :key="mode.id" :aria-pressed="study.mode===mode.id" @click="openMode(mode.id)">
+            <component :is="mode.icon" :size="16"/>{{ mode.label }}
+          </button>
+        </div>
+        <b v-else>{{route.name==='detail' ? '问答详情' : route.meta.title}}</b>
         <span v-if="route.name==='detail'" class="bar-meta"><BookOpenText :size="16"/>历史快照</span>
-        <RouterLink v-if="route.name==='ask' || route.name==='search'" class="to-docs" to="/library?upload=1"><Plus :size="16"/>上传资料</RouterLink>
+        <RouterLink aria-label="上传资料" v-if="onDesk" class="to-docs" to="/library?upload=1"><Upload :size="16"/><span>上传资料</span></RouterLink>
         <RouterLink v-if="route.name==='history'" class="to-docs" to="/library"><FileText :size="16"/>我的资料</RouterLink>
       </header>
       <main class="main-view">

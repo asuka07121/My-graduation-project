@@ -33,7 +33,7 @@ public class DeepSeekService {
         return complete(systemPrompt,userMessage,1024);
     }
 
-    String complete(String systemPrompt,String userMessage,int maxTokens) {
+    public String complete(String systemPrompt,String userMessage,int maxTokens) {
         if (apiKey.isEmpty()) {
             throw new ChatException(HttpStatus.SERVICE_UNAVAILABLE, "请在后端配置 DEEPSEEK_API_KEY 并重启");
         }

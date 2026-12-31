@@ -6,7 +6,7 @@ export function canQuery(doc) {
   return !!doc && (doc.status === 'READY' || doc.chunkCount == null)
 }
 
-const workspace = () => ({ draft:'', selectedId:null, result:null, running:false, askError:'', folded:false })
+const workspace = () => ({ draft:'', turns:[], selectedId:null, result:null, running:false, askError:'', folded:false })
 
 export const useStudy = defineStore('study', {
   state: () => ({
@@ -35,8 +35,8 @@ export const useStudy = defineStore('study', {
     enter(user) {
       this.user = user
       this.notice = ''
-      if (user.role === 'ADMIN') return
       this.loadDocs()
+      if (user.role === 'ADMIN') return
       this.loadHistory()
     },
     clear(notice = '') {
@@ -45,8 +45,8 @@ export const useStudy = defineStore('study', {
       this.ready = true
       this.notice = notice
     },
-    async signIn(username, password) {
-      const data = await api('/auth/login', {method:'POST', body:{username, password}})
+    async signIn(username, password,role) {
+      const data = await api('/auth/login', {method:'POST', body:{username, password,role}})
       setToken(data.token)
       this.enter(data.user)
     },
@@ -68,6 +68,7 @@ export const useStudy = defineStore('study', {
         }
         if (space.result && !documents.some(d => d.id === space.result.documentId)) {
           space.result = null
+          space.turns=[]
           space.folded = false
         }
       }
@@ -78,7 +79,8 @@ export const useStudy = defineStore('study', {
       this.loading = true
       this.loadError = ''
       try {
-        const [documents, courses] = await Promise.all([api('/documents'), api('/study/courses')])
+        const admin=this.user?.role==='ADMIN'
+        const [documents, courses] = await Promise.all([api(admin?'/admin/documents':'/documents'), api(admin?'/admin/courses':'/study/courses')])
         if (tag !== this.serial || session !== token()) return
         this.courses = courses
         this.setDocuments(documents)
@@ -97,7 +99,7 @@ export const useStudy = defineStore('study', {
       const beforeId = append ? this.history.at(-1)?.id : undefined
       const limit = append ? 20 : Math.min(100, Math.max(20, this.history.length))
       try {
-        const rows = await api('/history', {params:{beforeId,limit}})
+        const rows = await api('/history', {params:{beforeId,limit,grouped:true}})
         if (tag !== this.historySerial || session !== token()) return
         this.history = append ? [...this.history,...rows] : rows
         this.more = rows.length === limit
@@ -112,6 +114,20 @@ export const useStudy = defineStore('study', {
       this.switchMode(mode)
       this.spaces[mode] = {...workspace(), selectedId:documentId}
     },
+    resume(turns) {
+      const last=turns.at(-1)
+      this.resetQuestion(last.mode,last.documentId)
+      Object.assign(this.active,{turns:[...turns],result:last})
+    },
+    forget(id) {
+      for(const space of Object.values(this.spaces)){
+        if(space.turns.some(r=>r.id===id)){
+          space.turns=[]
+          space.result=null
+          space.folded=false
+        }
+      }
+    },
     async send() {
       // 异步响应只更新发起请求的模式。
       const space = this.active
@@ -124,21 +140,24 @@ export const useStudy = defineStore('study', {
       space.running = true
       space.folded = false
       space.askError = ''
+      const prior=space.result
+      const previousId=mode==='SEARCH'?undefined:prior?.id
       space.result = null
       try {
         const url = mode === 'CHAT' ? '/chat' : '/documents/' + doc.id + (mode === 'RAG' ? '/ask' : '/search')
-        const data = await api(url, {method:'POST', body: {question}})
+        const data = await api(url, {method:'POST', body: {question,previousId},timeout:245000})
         if (session !== token() || (mode !== 'CHAT' && !this.documents.some(d => d.id === doc.id))) return
         space.result = {
-          question, mode, documentId: mode === 'CHAT' ? null : doc.id,
+          question, mode, shared:!!doc?.shared, documentId: mode === 'CHAT' ? null : doc.id,
           documentName: mode === 'CHAT' ? null : doc.originalName,
           ...(mode === 'SEARCH' ? { hits: data } : data),
         }
         space.draft = ''
-        if (mode !== 'SEARCH') this.loadHistory()
+        if (mode !== 'SEARCH') { space.turns.push(space.result);this.loadHistory() }
       } catch(e) {
         if (!e.cancelled && e.status !== 401 && session === token()) {
           space.folded = false
+          space.result=prior
           space.askError = e.message
           if (mode !== 'CHAT' && [404, 409].includes(e.status)) this.loadDocs()
         }

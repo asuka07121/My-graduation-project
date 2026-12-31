@@ -45,7 +45,7 @@ class DocumentDeletionTest {
     @BeforeAll
     static void schema(@Autowired JdbcTemplate jdbc) {
         jdbc.execute("""
-                CREATE TABLE learning_document (id BIGINT PRIMARY KEY, user_id BIGINT,
+                CREATE TABLE learning_document (id BIGINT PRIMARY KEY, user_id BIGINT, shared BOOLEAN DEFAULT FALSE,
                     storage_key VARCHAR(255))
                 """);
         jdbc.execute("""
@@ -60,7 +60,7 @@ class DocumentDeletionTest {
     }
 
     private void add(long id, String key) {
-        jdbc.update("INSERT INTO learning_document VALUES (?, 7, ?)", id, key);
+        jdbc.update("INSERT INTO learning_document (id,user_id,storage_key) VALUES (?, 7, ?)", id, key);
     }
 
     private int count(long id) {
@@ -121,7 +121,7 @@ class DocumentDeletionTest {
         Path pdf = Files.writeString(directory.resolve(filename), "keep");
         add(4, "../" + directory.getFileName() + "/" + filename);
         add(5, filename);
-        jdbc.update("INSERT INTO learning_document VALUES (6, 8, ?)", filename);
+        jdbc.update("INSERT INTO learning_document (id,user_id,storage_key) VALUES (6, 8, ?)", filename);
         add(7, Files.createDirectory(directory.resolve(UUID.randomUUID() + ".pdf")).getFileName().toString());
         for (long id : new long[]{4, 5, 7}) {
             mvc.perform(delete("/api/documents/" + id)

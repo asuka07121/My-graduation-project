@@ -12,7 +12,7 @@ const sample={
 }
 </script>
 <template>
- <main>
+ <main class="sample-page">
    <header>
      <RouterLink :to="study.user?'/':'/login'" class="icon-btn" aria-label="返回"><ArrowLeft :size="19"/></RouterLink>
      <Brand/><span>问答示例</span>

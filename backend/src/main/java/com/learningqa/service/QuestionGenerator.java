@@ -51,7 +51,7 @@ public class QuestionGenerator {
                 && Arrays.asList("基础","提高","综合").contains(req.difficulty()));
         String topic=req.topic()==null?"":req.topic().strip();
         check(topic.length()<=100);
-        var docs=db.query("SELECT original_name,course_code FROM learning_document WHERE user_id=? AND id=?",
+        var docs=db.query("SELECT original_name,course_code FROM learning_document WHERE (user_id=? OR shared=TRUE) AND id=?",
                 (r,i)->new Paper(r.getString(1),r.getString(2),List.of()),uid,req.documentId());
         if(docs.isEmpty()) throw new ResponseStatusException(HttpStatus.NOT_FOUND,"资料不存在");
         var sources=sources(uid,req.documentId(),topic);
@@ -101,7 +101,7 @@ public class QuestionGenerator {
             SELECT COUNT(*) AS n,COUNT(e.chunk_id) AS m FROM document_chunk c
             JOIN learning_document d ON d.id=c.document_id
             LEFT JOIN document_embedding e ON e.chunk_id=c.id AND e.model_name=?
-            WHERE d.user_id=? AND d.id=?
+            WHERE (d.user_id=? OR d.shared=TRUE) AND d.id=?
             """,embedding.modelName(),uid,id);
         int count=((Number)counts.get("n")).intValue();
         if(count==0 || count!=((Number)counts.get("m")).intValue())
@@ -117,7 +117,7 @@ public class QuestionGenerator {
                 int offset=(int)((long)i*(count-1)/Math.max(1,size-1));
                 result.addAll(db.query("""
                     SELECT c.id,c.page_number,c.chunk_number,c.content FROM document_chunk c
-                    JOIN learning_document d ON d.id=c.document_id WHERE d.user_id=? AND d.id=?
+                    JOIN learning_document d ON d.id=c.document_id WHERE (d.user_id=? OR d.shared=TRUE) AND d.id=?
                     ORDER BY c.page_number,c.chunk_number LIMIT 1 OFFSET ?
                     """,(r,k)->new Source(r.getLong(1),r.getInt(2),r.getInt(3),clean(r.getString(4))),uid,id,offset));
             }

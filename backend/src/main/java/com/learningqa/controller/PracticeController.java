@@ -74,7 +74,7 @@ public class PracticeController {
         var paper=generator.generate(uid,input);
         // 模型调用在事务外，保存前锁定资料并核对生成时引用的片段仍属于此版本。
         return tx.execute(status->{
-            found(!db.queryForList("SELECT id FROM learning_document WHERE id=? AND user_id=? FOR UPDATE",
+            found(!db.queryForList("SELECT id FROM learning_document WHERE id=? AND (user_id=? OR shared=TRUE) FOR UPDATE",
                     input.documentId(),uid).isEmpty());
             for(Item item:paper.items()) {
                 var texts=db.queryForList("SELECT content FROM document_chunk WHERE id=? AND document_id=?",

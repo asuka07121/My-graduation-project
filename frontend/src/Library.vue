@@ -1,4 +1,5 @@
 <script setup>
+import PdfMark from './PdfMark.vue'
 import { computed, nextTick, onBeforeUnmount, reactive, ref, shallowRef, watch } from 'vue'
 import {
   Check, ChevronDown, ChevronLeft, ChevronRight, CircleAlert, CloudUpload, FileText,
@@ -8,13 +9,17 @@ import { api } from './api.js'
 import { canQuery } from './store.js'
 
 const props = defineProps({
+  admin:Boolean, shared:Boolean,
   documents: { type: Array, default: () => [] },
   courses: { type: Array, default: () => [] },
   loading: Boolean,
   inUseIds: {type:Array, default:()=>[]},
   loadError: String,
-  uploadOnOpen: Boolean
+  uploadOnOpen: Boolean,
+  uploadCourse: String
 })
+const path=props.admin?'/admin/documents':'/documents'
+const readonly=props.shared && !props.admin
 const emit = defineEmits(['refresh', 'uploaded', 'ask', 'search', 'opened-upload', 'notify', 'busy', 'changed', 'removed'])
 const filter = ref('')
 const query = ref('')
@@ -57,7 +62,7 @@ async function remove() {
   deleteError.value = ''
   let missing = false
   try {
-    await api('/documents/' + doc.id, { method: 'DELETE' })
+    await api(path+'/' + doc.id, { method: 'DELETE' })
   } catch (error) {
     if (disposed || error.cancelled) return
     if (error.status !== 404) {
@@ -100,7 +105,7 @@ async function build(doc, step = 'chunks') {
   const job = reactive({ busy: true, step, error: '' })
   builds.set(doc.id, job)
   emit('busy', doc.id, true)
-  const post = part => api('/documents/' + doc.id + '/' + part, { method: 'POST' })
+  const post = part => api(path+'/' + doc.id + '/' + part, { method: 'POST' })
   try {
     if (step === 'chunks') {
       const result = await post('chunks')
@@ -138,7 +143,8 @@ const uploading = ref(false)
 const uploadError = ref('')
 function openUpload() {
   emit('refresh')
-  course.value = props.courses.some(c=>c.enabled && c.code===filter.value) ? filter.value : ''
+  const preferred = props.uploadCourse || filter.value
+  course.value = props.courses.some(c=>c.enabled && c.code===preferred) ? preferred : ''
   selectedFile.value = null
   fileInput.value.value = ''
   uploadError.value = ''
@@ -172,7 +178,7 @@ async function upload() {
     const form = new FormData()
     form.append('courseCode', course.value)
     form.append('file', selectedFile.value)
-    const doc = await api('/documents/upload', { method: 'POST', body: form })
+    const doc = await api(path+'/upload', { method: 'POST', body: form })
     if (disposed) return
     uploadDialog.value.close()
     selectedFile.value = null
@@ -221,7 +227,7 @@ async function read(part) {
   if (part === 'pages' ? list.value.length : list.value !== null) return
   reading.value = true
   try {
-    const rows = await api('/documents/' + previewDoc.value.id + '/' + part)
+    const rows = await api(path+'/' + previewDoc.value.id + '/' + part)
     if (request === previewRequest) list.value = rows
   } catch (error) {
     if (request === previewRequest) {
@@ -247,9 +253,10 @@ function closeReader() {
   <div ref="container" class="library scroll-page">
     <div class="library-inner content-width">
       <header class="library-head">
-        <h1 class="page-title">我的资料 <span v-if="documents.length">{{ documents.length }}</span></h1>
-        <button ref="uploadButton" class="primary" @click="openUpload"><Upload :size="17" />上传资料</button>
+        <h1 class="page-title">{{shared?'公共知识库':'我的资料'}} <span v-if="documents.length">{{ documents.length }}</span></h1>
+        <button v-if="!readonly" ref="uploadButton" class="primary" @click="openUpload"><Upload :size="17" />上传资料</button>
       </header>
+      <p v-if="shared" class="sharing">{{admin?'上传内容面向所有学生，请只使用有权共享的资料。':'管理员提供的学习资料，可用于提问、检索和智能练习。'}}</p>
       <div class="filters">
         <label class="filter-box">
           <Search :size="17" aria-hidden="true" />
@@ -271,9 +278,9 @@ function closeReader() {
       <div v-if="loading && !documents.length" class="blank" role="status">正在读取资料…</div>
       <div v-else-if="!loadError && !documents.length" class="blank">
         <FileText :size="39" :stroke-width="1.45" />
-        <h2>添加第一份学习资料</h2>
-        <p>上传带有文字的 PDF，就可以在原文中检索知识点、提问和核对引用。</p>
-        <button class="secondary" @click="openUpload">选择 PDF</button>
+        <h2>{{readonly?'暂无公共资料':'添加第一份学习资料'}}</h2>
+        <p v-if="!readonly">上传带有文字的 PDF，就可以在原文中检索知识点、提问和核对引用。</p>
+        <button v-if="!readonly" class="secondary" @click="openUpload">选择 PDF</button>
       </div>
       <div v-else-if="documents.length && !visible.length" class="blank">
         <h2>没有匹配的资料</h2>
@@ -283,7 +290,7 @@ function closeReader() {
         <li v-for="doc in visible" :key="doc.id">
           <div class="doc-row">
             <button class="file" :title="'预览 ' + doc.originalName" @click="preview(doc)">
-              <span class="file-icon"><FileText :size="23" :stroke-width="1.65" /></span>
+              <span class="file-icon"><PdfMark/></span>
               <span class="file-meta">
                 <strong>{{ doc.originalName }}</strong>
                 <span>{{ courseName(doc.courseCode) }} · {{ fileSize(doc.fileSize) }}
@@ -293,17 +300,17 @@ function closeReader() {
             </button>
             <div class="row-actions">
               <button @click="preview(doc)">预览</button>
-              <button :disabled="busy(doc) || !canQuery(doc)" @click="emit('search',doc.id)">
+              <button v-if="!admin" :disabled="busy(doc) || !canQuery(doc)" @click="emit('search',doc.id)">
                 <Search :size="15" />检索
               </button>
-              <button class="ask" :disabled="busy(doc) || !canQuery(doc)" @click="emit('ask',doc.id)">
+              <button v-if="!admin" class="ask" :disabled="busy(doc) || !canQuery(doc)" @click="emit('ask',doc.id)">
                 <MessageSquareText :size="15" />提问
               </button>
-              <button v-if="canQuery(doc)" class="reindex" :disabled="inUse(doc)" :aria-label="'重新建库 ' + doc.originalName"
+              <button v-if="!readonly && canQuery(doc)" class="reindex" :disabled="inUse(doc)" :aria-label="'重新建库 ' + doc.originalName"
                       title="重新建库" @click="confirmRebuild(doc)">
                 <RefreshCw :size="15" /><span>重新建库</span>
               </button>
-              <button class="delete-doc" :aria-label="'删除资料 ' + doc.originalName"
+              <button v-if="!readonly" class="delete-doc" :aria-label="'删除资料 ' + doc.originalName"
                       :disabled="inUse(doc)" :title="inUse(doc) ? '资料正在使用，请稍后再删除' : '删除资料'"
                       @click="confirmDelete(doc)">
                 <Trash2 :size="16" />
@@ -311,7 +318,8 @@ function closeReader() {
             </div>
           </div>
           <div class="stage" role="status">
-            <template v-if="builds.get(doc.id)?.busy">
+            <template v-if="readonly && !canQuery(doc)">等待管理员完成建库</template>
+            <template v-else-if="builds.get(doc.id)?.busy">
               <LoaderCircle class="spin" :size="15" />
               {{ builds.get(doc.id).step === 'chunks' ? '正在提取文字并切分…' : '正在生成向量，请保持页面打开…' }}
             </template>
@@ -340,7 +348,7 @@ function closeReader() {
     <dialog ref="uploadDialog" aria-labelledby="upload-title" @cancel="uploading && $event.preventDefault()">
       <form @submit.prevent="upload">
         <header class="dialog-head">
-          <h2 id="upload-title">上传资料</h2>
+          <h2 id="upload-title">{{admin?'上传公共资料':'上传资料'}}</h2>
           <button type="button" class="icon-btn" aria-label="关闭上传" :disabled="uploading" @click="uploadDialog.close()"><X :size="19" /></button>
         </header>
         <label class="course-field">所属科目
@@ -360,7 +368,7 @@ function closeReader() {
           <strong>{{ selectedFile ? selectedFile.name : '选择 PDF 或拖到这里' }}</strong>
           <span>{{ selectedFile ? fileSize(selectedFile.size) + ' · 点击更换文件' : '单份文件不超过 20 MB' }}</span>
         </button>
-        <p>上传后将自动提取文字并生成检索索引。暂不支持纯扫描件。</p>
+        <p>{{admin?'所有学生都可查看此资料。':'仅保存到个人知识库。'}}上传后自动提取文字并建库，暂不支持纯扫描件。</p>
         <p v-if="uploadError" class="error-text" role="alert">{{ uploadError }}</p>
         <footer>
           <button type="button" class="secondary" :disabled="uploading" @click="uploadDialog.close()">取消</button>
@@ -437,6 +445,7 @@ function closeReader() {
 </template>
 
 <style scoped>
+.sharing{color:var(--muted);font-size:14px;line-height:1.65;margin:0 0 16px}
 .library { background:var(--paper) }
 .library-inner { max-width:1060px }
 .library-head, .filters, .doc-row, .dialog-head, .toolbar, footer {

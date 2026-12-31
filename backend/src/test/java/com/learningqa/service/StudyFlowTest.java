@@ -22,7 +22,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 @SpringBootTest(properties={"spring.datasource.url=jdbc:h2:mem:practice;MODE=MySQL;DB_CLOSE_DELAY=-1",
         "spring.datasource.username=sa","spring.datasource.password=","spring.sql.init.encoding=UTF-8",
-        "spring.sql.init.schema-locations=classpath:practice-schema.sql,classpath:db/accounts.sql,classpath:db/document-chunk.sql,classpath:db/qa-history.sql,classpath:db/study.sql"})
+        "spring.sql.init.schema-locations=classpath:practice-schema.sql,classpath:db/accounts.sql,classpath:db/document-chunk.sql,classpath:db/qa-history.sql,classpath:db/study.sql,classpath:db/dialogue.sql"})
 @AutoConfigureMockMvc
 @Transactional
 class StudyFlowTest {
@@ -168,5 +168,17 @@ class StudyFlowTest {
         mvc.perform(get("/api/courses")).andExpect(jsonPath("$.length()").value(3));
         mvc.perform(multipart("/api/documents/upload").file("file","%PDF-test".getBytes())
                 .param("courseCode","OS").header("Authorization",bob)).andExpect(status().isBadRequest());
+    }
+    @Test void publicPaperBelongsToStudentNotUploader() throws Exception {
+        db.update("UPDATE learning_document SET shared=TRUE,user_id=8 WHERE id=1");
+        when(model.complete(anyString(),anyString(),eq(6000))).thenReturn(CANDIDATE);
+        when(model.complete(anyString(),anyString(),eq(4096))).thenReturn(
+            """
+            {"approved":[{"number":1,"answer":["阻塞","就绪"]}]}
+            """);
+        mvc.perform(post(PATH).header("Authorization",alice).contentType("application/json").content(REQUEST))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.info.total").value(1));
+        assertEquals(7,db.queryForObject("SELECT user_id FROM study_attempt",Integer.class));
+        mvc.perform(get(PATH).header("Authorization",bob)).andExpect(jsonPath("$.length()").value(0));
     }
 }

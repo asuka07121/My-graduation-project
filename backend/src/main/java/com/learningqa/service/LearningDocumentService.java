@@ -42,8 +42,13 @@ public class LearningDocumentService {
         this.embeddingModel = embeddingModel;
     }
 
-    public List<LearningDocument> listOwned(long userId) {
-        return documentMapper.listOwned(userId, embeddingModel);
+    public List<LearningDocument> listVisible(long userId, boolean admin) {
+        return documentMapper.listVisible(userId, admin, embeddingModel);
+    }
+
+    // 公共文档保留上传者以兼容建库与删除事务。降级后的原上传者也不能修改公共文档。
+    public Long ownerOfPublic(long id) {
+        return documentMapper.publicOwner(id).orElse(null);
     }
 
     public boolean activeCourse(String code) {
@@ -52,7 +57,7 @@ public class LearningDocumentService {
 
     // 调用前必须完成文件和科目校验。
     public LearningDocument saveValidated(
-            long userId, MultipartFile file, String courseCode) {
+            long userId, MultipartFile file, String courseCode, boolean shared) {
 
         String storageKey = UUID.randomUUID() + ".pdf";
         Path target = storageDirectory.resolve(storageKey);
@@ -74,6 +79,7 @@ public class LearningDocumentService {
 
             LearningDocument document = new LearningDocument();
             document.setUserId(userId);
+            document.setShared(shared);
             document.setOriginalName(file.getOriginalFilename());
             document.setStorageKey(storageKey);
             document.setCourseCode(courseCode);

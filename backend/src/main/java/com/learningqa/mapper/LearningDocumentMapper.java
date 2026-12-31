@@ -19,7 +19,7 @@ public interface LearningDocumentMapper
     // 一次查出当前账号所有文档的实际覆盖率，兼容旧版只写 UPLOADED 的记录。
     // 每个片段和模型最多对应一条向量。换模型或缺少任一片段时不能显示已就绪。
     @Select("""
-            SELECT d.id, d.original_name, d.course_code, d.file_size, d.created_at,
+            SELECT d.id, d.shared, d.original_name, d.course_code, d.file_size, d.created_at,
                    COUNT(c.id) AS chunk_count, COUNT(e.chunk_id) AS embedding_count,
                    CASE
                      WHEN COUNT(c.id) > 0 AND COUNT(e.chunk_id) = COUNT(c.id)
@@ -31,11 +31,14 @@ public interface LearningDocumentMapper
             FROM learning_document d
             LEFT JOIN document_chunk c ON c.document_id = d.id
             LEFT JOIN document_embedding e ON e.chunk_id = c.id AND e.model_name = #{model}
-            WHERE d.user_id = #{userId}
-            GROUP BY d.id, d.original_name, d.course_code, d.file_size, d.created_at, d.status
+            WHERE (d.shared=TRUE OR (#{admin}=FALSE AND d.user_id = #{userId}))
+            GROUP BY d.id, d.shared, d.original_name, d.course_code, d.file_size, d.created_at, d.status
             ORDER BY d.id DESC
             """)
-    List<LearningDocument> listOwned(@Param("userId") long userId, @Param("model") String model);
+    List<LearningDocument> listVisible(@Param("userId") long userId, @Param("admin") boolean admin, @Param("model") String model);
+
+    @Select("SELECT user_id FROM learning_document WHERE shared=TRUE AND id=#{id}")
+    java.util.Optional<Long> publicOwner(long id);
 
     @Update("""
             UPDATE learning_document SET status = 'FAILED'

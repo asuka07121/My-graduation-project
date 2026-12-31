@@ -81,7 +81,7 @@ public class BrowserCheck {
                 "--spring.datasource.url=jdbc:h2:mem:qa_ui_test;MODE=MySQL;DB_CLOSE_DELAY=-1",
                 "--spring.datasource.username=sa",
                 "--spring.datasource.password=",
-                "--spring.sql.init.schema-locations=classpath:check-schema.sql,classpath:db/study.sql",
+                "--spring.sql.init.schema-locations=classpath:check-schema.sql,classpath:db/study.sql,classpath:db/dialogue.sql",
                 "--spring.sql.init.mode=always",
                 "--app.storage.directory=./storage",
                 "--app.ollama.model=ui-fixture",

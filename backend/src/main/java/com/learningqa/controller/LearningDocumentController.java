@@ -27,7 +27,7 @@ import java.util.List;
 import org.springframework.web.bind.annotation.PathVariable;
 
 @RestController
-@RequestMapping("/api/documents")
+@RequestMapping({"/api/documents","/api/admin/documents"})
 public class LearningDocumentController {
 
     private final DocumentDeletionService deletionService;
@@ -43,15 +43,27 @@ public class LearningDocumentController {
         this.chunkPersistence = chunkPersistence;
     }
 
+    static boolean admin(Principal user) {
+        return user instanceof org.springframework.security.core.Authentication auth &&
+                auth.getAuthorities().stream().anyMatch(a -> a.getAuthority().equals("ROLE_ADMIN"));
+    }
+
+    static long owner(LearningDocumentService docs,Principal user,long id,boolean write) {
+        Long uploader=docs.ownerOfPublic(id);
+        if (uploader == null && !admin(user)) return Long.parseLong(user.getName());
+        if (uploader != null && (admin(user) || !write)) return uploader;
+        throw new ResponseStatusException(HttpStatus.NOT_FOUND,"资料不存在");
+    }
+
     @GetMapping
     public List<LearningDocument> list(Principal user) {
-        return documentService.listOwned(Long.parseLong(user.getName()));
+        return documentService.listVisible(Long.parseLong(user.getName()), admin(user));
     }
 
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void delete(@PathVariable("id") long id, Principal user) {
-        deletionService.delete(Long.parseLong(user.getName()), id);
+        deletionService.delete(owner(documentService,user,id,true), id);
     }
 
     @PostMapping(
@@ -110,7 +122,7 @@ public class LearningDocumentController {
         // 复用之前已经验证过的校验逻辑。
         validateUpload(file, courseCode);
 
-        return documentService.saveValidated(Long.parseLong(user.getName()), file, courseCode);
+        return documentService.saveValidated(Long.parseLong(user.getName()), file, courseCode, admin(user));
     }
 
     public record UploadValidationResponse(
@@ -120,17 +132,17 @@ public class LearningDocumentController {
     ) {}
     @GetMapping("/{id}/pages")
     public List<PdfTextExtractor.PdfPage> pages(@PathVariable("id") Long id, Principal user) {
-        return documentService.readPages(Long.parseLong(user.getName()), id);
+        return documentService.readPages(owner(documentService,user,id,false), id);
     }
 
     @GetMapping("/{id}/chunks")
     public List<DocumentChunker.DocumentChunk> chunks(@PathVariable("id") Long id, Principal user) {
-        return documentService.readChunks(Long.parseLong(user.getName()), id);
+        return documentService.readChunks(owner(documentService,user,id,false), id);
     }
 
     @PostMapping("/{id}/chunks")
     public ChunkBuildResponse buildChunks(@PathVariable("id") Long id, Principal user) {
-        long userId = Long.parseLong(user.getName());
+        long userId = owner(documentService,user,id,true);
         List<DocumentChunker.DocumentChunk> chunks = documentService.chunksForBuild(userId, id);
 
         chunkPersistence.replace(userId, id, chunks);

@@ -26,6 +26,7 @@ public class LearningDocument {
     private String courseCode;
     private Long fileSize;
     private String status;
+    private boolean shared;
     private LocalDateTime createdAt;
 
     // 列表查询按当前模型统计，上传新资料时两个计数均为 0。

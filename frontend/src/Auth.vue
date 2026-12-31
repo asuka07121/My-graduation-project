@@ -5,13 +5,14 @@ import {UserRound, ArrowRight, ArrowUpRight, LoaderCircle, Copy, BookOpenText} f
 import {api} from './api.js'
 import {useStudy} from './store.js'
 import Brand from './Brand.vue'
-import BookArt from './BookArt.vue'
+import Academy from './Academy.vue'
 import SecretField from './SecretField.vue'
 
 const route = useRoute()
 const router = useRouter()
 const study = useStudy()
 const mode = computed(() => route.name)
+const role=ref('STUDENT')
 const pages = {
   login: ['欢迎回来', '登录拾页，继续你的学习。', '登录'],
   register: ['创建账号', '注册后，请保存用于找回密码的恢复码。', '注册'],
@@ -69,7 +70,7 @@ async function submit() {
   busy.value = true
   try {
     if (action === 'login') {
-      await study.signIn(name, password.value)
+      await study.signIn(name, password.value,role.value)
       await router.replace('/')
       return
     }
@@ -101,9 +102,9 @@ async function submit() {
     <div class="cover-body">
       <div class="copy">
         <h2>带着问题读，<br>循着出处学。</h2>
-        <p>从一份笔记开始，建立自己的学习资料库。</p>
+        <p>把课件和笔记放在一起，提问时随时对照原文。</p>
       </div>
-      <BookArt/>
+      <Academy class="book-art"/>
     </div>
   </section>
   <div class="auth-main">
@@ -123,7 +124,11 @@ async function submit() {
     </template>
     <template v-else>
       <h1>{{page[0]}}</h1>
-      <p class="subtitle">{{page[1]}}</p>
+      <p class="subtitle">{{mode==='login' && role==='ADMIN'?'管理公共知识库，查看学习反馈。':page[1]}}</p>
+      <div v-if="mode==='login'" class="identities" role="group" aria-label="选择登录身份">
+        <button v-for="(text,key) in {STUDENT:'学生登录',ADMIN:'管理员登录'}" :key="key" type="button"
+          :aria-pressed="role===key" :disabled="busy" @click="role=key;error='';study.notice=''">{{text}}</button>
+      </div>
       <form :key="mode" @submit.prevent="submit" @input="error=''">
         <template v-if="!personal">
           <div class="field-head"><label for="username">用户名</label></div>
@@ -153,7 +158,8 @@ async function submit() {
         </button>
       </form>
       <template v-if="!busy">
-        <p v-if="mode==='login'" class="switch">还没有账号？<RouterLink class="text-link" to="/register">立即注册</RouterLink></p>
+        <p v-if="mode==='login' && role==='ADMIN'" class="switch">管理员权限由已有管理员授予</p>
+        <p v-else-if="mode==='login'" class="switch">还没有账号？<RouterLink class="text-link" to="/register">立即注册</RouterLink></p>
         <p v-else-if="mode==='register'" class="switch">已有账号？<RouterLink class="text-link" to="/login">直接登录</RouterLink></p>
         <p v-else-if="personal" class="switch"><RouterLink class="text-link" to="/account">返回我的账号</RouterLink></p>
         <template v-else>
@@ -162,7 +168,7 @@ async function submit() {
             <p>还记得密码时，可登录后在「我的账号」生成恢复码。若两者都已遗失，请联系本机管理员核实身份后重置。</p>
           </details>
         </template>
-        <RouterLink v-if="mode==='login'" class="example" to="/example"><BookOpenText :size="17"/>查看问答示例<ArrowUpRight :size="15"/></RouterLink>
+        <RouterLink v-if="mode==='login' && role==='STUDENT'" class="example" to="/example"><BookOpenText :size="17"/>查看问答示例<ArrowUpRight :size="15"/></RouterLink>
       </template>
     </template>
    </div>
@@ -171,6 +177,9 @@ async function submit() {
 </template>
 
 <style scoped>
+.identities{display:flex;background:#f0f3f7;padding:4px;border-radius:10px;margin:-10px 0 22px}
+.identities button{flex:1;text-align:center;padding:10px 4px;border-radius:7px;color:var(--muted);font-size:15px}
+.identities button[aria-pressed=true]{background:white;color:var(--accent);font-weight:600;box-shadow:0 1px 4px #18385417}
 .auth {min-height:100vh;min-height:100dvh;display:grid;grid-template-columns:49% minmax(0,1fr);background:#fff}
 .cover {--brand-color:#fff;--leaf-color:#efc577;display:flex;flex-direction:column;background:#233f67;color:white;position:relative;overflow:hidden;padding:clamp(32px,5.4vh,64px) 0 0}
 .signature {display:flex;align-items:center;gap:18px;padding-left:11.5%;z-index:1}

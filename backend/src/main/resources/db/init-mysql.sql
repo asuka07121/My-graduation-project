@@ -6,3 +6,4 @@ SOURCE backend/src/main/resources/db/accounts.sql
 SOURCE backend/src/main/resources/db/qa-history.sql
 SOURCE backend/src/main/resources/db/study.sql
 SOURCE backend/src/main/resources/db/upgrade-course-mysql.sql
+SOURCE backend/src/main/resources/db/dialogue.sql

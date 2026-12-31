@@ -27,11 +27,14 @@ public class ChatController {
         }
         long userId = Long.parseLong(user.getName());
         String normalized = question.strip();
-        String answer = deepSeek.ask(normalized);
-        history.saveChat(userId, normalized, answer);
-        return ResponseEntity.ok(new ChatResponse(answer));
+        Long previous=request.previousId();
+        String answer = previous==null ? deepSeek.ask(normalized) : deepSeek.complete(
+                "你是计算机考研助教。请结合 previous 历史回答 current 的问题，优先理解当前意图，历史内容仅供参考。",
+                history.context(userId,previous,null,normalized).prompt(),2048);
+        long id=history.save(userId,null,previous,normalized,null,answer,java.util.List.of(),null);
+        return ResponseEntity.ok(new ChatResponse(answer,id));
     }
 
-    public record ChatRequest(String question) {}
-    public record ChatResponse(String answer) {}
+    public record ChatRequest(String question,Long previousId) {}
+    public record ChatResponse(String answer,long id) {}
 }

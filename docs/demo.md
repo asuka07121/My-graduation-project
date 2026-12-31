@@ -1,5 +1,36 @@
 # 拾页演示手册 · 从注册断点到错题重练
 
+## 新版走查 · 先用公共库演示
+
+只使用授权样例。在两个浏览器窗口分别以管理员和专用学生登录。先走一轮页面，随后可按下方第 1 节切到 5174 的 IDEA 调试环境。每次只启用当前步骤的断点，不投屏凭据。
+
+| 步骤 | 页面操作 | IDEA 断点与观察 |
+| --- | --- | --- |
+| 1 | 登录页切换「管理员登录」，用当前管理员密码登录 | AuthController 第 74 行。F8 后只看 result.user().role()，后端从数据库判断实际角色 |
+| 2 | 打开「公共知识库」，上传 output/pdf/os-study-notes.pdf，选操作系统。等待 3 个片段就绪 | LearningDocumentService 第 82 行的 shared 为 true。个人资料为 false |
+| 3 | 学生窗口从「公共知识库」进入该文档，问“产生死锁的四个必要条件是什么？”，点击「有帮助」 | RagController 第 33、34 行。第一问的 previousId 为空，检索问题就是用户原话 |
+| 4 | 继续问“那怎么预防它？”，检查「本轮检索」和引文，切回第 1 轮 | HistoryService 第 54、75 行。先核对上一轮属于谁，再看指代如何被补全。每次追问都以最新一轮为上下文 |
+| 5 | 刷新后进「历史记录」，选该对话并继续追问“银行家算法如何判断安全状态？” | 原样例缺少依据，正常拒答没有引用。可选「没帮助」和「资料缺少相关知识」。TopicService 第 70 行只在已有候选向量时比较相似度 |
+| 6 | 管理员重新打开数据看板，检查提问量、评价参与率、满意度、热门主题和待解决数 | OperationsController 第 40、85 行。两次评价中一次有帮助，若全站只有这两次评价，满意度为 50% |
+| 7 | 在「待补充知识」开始处理银行家算法问题，进公共库上传 output/pdf/银行家算法补充.pdf，同样选择操作系统 | 返回待补充知识，选择新文件，点击「重新检索验证」。OperationsController 第 144、147 行。查看回答和页码，确认有依据后标记解决 |
+| 8 | 回到学生窗口重新打开历史中的原问题，点击「用新资料重新提问」并发送 | 旧对话仍然显示当时的拒答，新对话引用补充资料。最后切换普通问答，先让它记住关键词“页表”，再追问“刚才的关键词是什么？” |
+
+用 Navicat 选中 learning_qa。以下只读查询分别核对资料可见范围、每轮引用数量与评价、补库进度。第二条的 demo_408 需要换成当前测试账号。若新资料提取失败或检索仍没有依据，不要标为已解决。
+
+```sql
+SELECT shared,course_code,status,COUNT(*) FROM learning_document GROUP BY shared,course_code,status;
+SELECT h.id,h.previous_id,h.mode,JSON_LENGTH(h.citations) AS refs,
+       e.public_source,e.insufficient,e.rating,e.topic_id
+FROM qa_history h JOIN qa_event e ON e.history_id=h.id
+WHERE h.user_id=(SELECT id FROM app_user WHERE username='demo_408')
+ORDER BY h.id DESC LIMIT 12;
+SELECT t.id,t.course_code,t.state,t.solution_document,COUNT(e.history_id) AS occurrences
+FROM qa_topic t JOIN qa_event e ON e.topic_id=t.id AND e.insufficient=1
+GROUP BY t.id,t.course_code,t.state,t.solution_document;
+```
+
+## 原有流程 · 注册断点与个人知识库
+
 **第一步只打一个断点。** IDEA 按 Ctrl+N，输入 AuthController，按 Enter。按 Ctrl+G 跳到第 34 行，在 `var registration = accounts.register(...)` 左侧单击，出现实心红点。若行号随代码变化，以语句为准。无需展开包。
 
 ## 1. 让浏览器请求进到 IDEA

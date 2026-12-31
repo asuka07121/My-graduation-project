@@ -41,9 +41,9 @@ class HistoryTest {
 
     @BeforeAll
     static void schema(@Autowired JdbcTemplate jdbc) {
-        jdbc.execute("CREATE TABLE learning_document (id BIGINT PRIMARY KEY, original_name VARCHAR(255))");
+        jdbc.execute("CREATE TABLE learning_document (id BIGINT PRIMARY KEY, course_code VARCHAR(10) DEFAULT 'OS',status VARCHAR(20) DEFAULT 'READY', original_name VARCHAR(255))");
         new ResourceDatabasePopulator(new ClassPathResource("db/accounts.sql"), new ClassPathResource("db/study.sql"),
-                new ClassPathResource("db/document-chunk.sql"), new ClassPathResource("db/qa-history.sql"))
+                new ClassPathResource("db/document-chunk.sql"), new ClassPathResource("db/qa-history.sql"),new ClassPathResource("db/dialogue.sql"))
                 .execute(jdbc.getDataSource());
         // H2 将 setString 传给 JSON 列时会额外包一层引号，测试库用文本模拟 MySQL 的 JSON 读写。
         jdbc.execute("ALTER TABLE qa_history ALTER COLUMN citations LONGTEXT NOT NULL");
@@ -157,5 +157,97 @@ class HistoryTest {
         when(deepSeek.complete(anyString(), anyString())).thenReturn("无效引用[5]");
         ask("/api/documents/1/ask", owner).andExpect(status().isBadGateway());
         assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM qa_history", Integer.class));
+    }
+
+    private JsonNode send(String url,String text,Long previous) throws Exception {
+        var body=mapper.createObjectNode().put("question",text);
+        if(previous!=null) body.put("previousId",previous);
+        var result=mvc.perform(post(url).header("Authorization",owner).contentType("application/json")
+                .content(body.toString())).andExpect(status().isOk()).andReturn();
+        return mapper.readTree(result.getResponse().getContentAsByteArray());
+    }
+
+    @Test void contextIsBoundToOwnerDocumentAndNewestTurn() throws Exception {
+        when(deepSeek.complete(anyString(),anyString())).thenReturn("互斥[1]。");
+        when(deepSeek.complete(anyString(),contains("互斥"),eq(512))).thenReturn("死锁？");
+        String path="/api/documents/1/ask";
+        long first=send(path,"死锁？",null).get("id").asLong();
+        String follow="{\"question\":\"那它呢？\",\"previousId\":"+first+"}";
+        mvc.perform(post(path).header("Authorization",other).contentType("application/json").content(follow))
+            .andExpect(status().isNotFound());
+        for(String wrong:new String[]{"/api/chat","/api/documents/99/ask"})
+            mvc.perform(post(wrong).header("Authorization",owner).contentType("application/json").content(follow))
+                .andExpect(status().isNotFound());
+        var next=send(path,"那它呢？",first);
+        assertEquals("死锁？",next.path("resolvedQuestion").asText());
+        mvc.perform(post(path).header("Authorization",owner).contentType("application/json").content(follow))
+            .andExpect(status().isConflict());
+        assertEquals(2,list("").size());
+        assertEquals(2,list("?grouped=true").get(0).path("turns").intValue());
+        mvc.perform(get("/api/history/"+first+"/turns").header("Authorization",owner))
+            .andExpect(jsonPath("$.length()").value(2)).andExpect(jsonPath("$[1].citations[0].number").value(1));
+        mvc.perform(delete("/api/history/"+first+"?all=true").header("Authorization",owner)).andExpect(status().isNoContent());
+        assertEquals(0,list("").size());
+        assertEquals(2,jdbc.queryForObject("SELECT COUNT(*) FROM qa_event",Integer.class));
+    }
+
+    @Test void ordinaryContextIncludesPreviousAnswerAndStartsFresh() throws Exception {
+        when(deepSeek.ask(anyString())).thenReturn("上次学习了页表");
+        when(deepSeek.complete(anyString(),contains("学习了页表"),eq(2048))).thenReturn("页表");
+        long id=send("/api/chat","学习内容？",null).path("id").asLong();
+        assertEquals("页表",send("/api/chat","上次呢？",id).path("answer").asText());
+        send("/api/chat","新对话",null);
+        assertEquals(2,list("?grouped=true").size());
+    }
+
+    private String admin() {
+        jdbc.update("INSERT INTO app_user(id,username,password_hash,role_code) VALUES(9,'review','x','ADMIN')");
+        return TestTokens.admin(encoder,9);
+    }
+
+    @Test void privateGapsRequireExplicitReportAndRatingIsReplaceable() throws Exception {
+        when(deepSeek.complete(anyString(),anyString())).thenReturn("当前资料不足以回答这个问题。");
+        long id=send("/api/documents/1/ask","死锁？",null).path("id").asLong();
+        String base="/api/study/answers/"+id;
+        assertEquals(0,jdbc.queryForObject("SELECT COUNT(*) FROM qa_topic",Integer.class));
+        mvc.perform(put(base+"/rating").header("Authorization",other).contentType("application/json")
+            .content("{\"rating\":1}")).andExpect(status().isNotFound());
+        for(int n:new int[]{-1,1}) mvc.perform(put(base+"/rating").header("Authorization",owner)
+            .contentType("application/json").content("{\"rating\":"+n+"}")).andExpect(status().isNoContent());
+        mvc.perform(post(base+"/report").header("Authorization",owner).contentType("application/json")
+            .content("{\"label\":\"电话12345678\"}")).andExpect(status().isBadRequest());
+        mvc.perform(post(base+"/report").header("Authorization",owner).contentType("application/json")
+            .content("{\"label\":\"如何避免死锁？\"}")).andExpect(status().isNoContent());
+        mvc.perform(get("/api/admin/insights").header("Authorization",admin()))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.rated").value(1))
+            .andExpect(jsonPath("$.positive").value(1)).andExpect(jsonPath("$.hot.length()").value(0));
+        assertEquals("如何避免死锁？",jdbc.queryForObject("SELECT label FROM qa_topic",String.class));
+    }
+
+    @Test void sharedTopicsMergeAndRequireVerification() throws Exception {
+        jdbc.update("UPDATE learning_document SET shared=TRUE,user_id=8 WHERE id=1");
+        when(deepSeek.complete(anyString(),anyString())).thenReturn("当前资料不足以回答这个问题。");
+        when(deepSeek.complete(anyString(),anyString(),eq(128))).thenReturn("死锁如何发生？","发生死锁的原因是什么？");
+        when(embeddings.embed(anyString())).thenReturn(new double[]{1,0});
+        send("/api/documents/1/ask","死锁？",null);
+        send("/api/documents/1/ask","死锁？",null);
+        String admin=admin();
+        mvc.perform(get("/api/admin/insights").header("Authorization",admin))
+            .andExpect(jsonPath("$.hot[0].amount").value(2)).andExpect(jsonPath("$.days.length()").value(30));
+        assertEquals(1,jdbc.queryForObject("SELECT COUNT(*) FROM qa_topic",Integer.class));
+        String path="/api/admin/gaps/"+jdbc.queryForObject("SELECT id FROM qa_topic",Long.class);
+        mvc.perform(patch(path).header("Authorization",admin).contentType("application/json")
+            .content("{\"state\":\"DONE\",\"revision\":2}")).andExpect(status().isConflict());
+        mvc.perform(patch(path).header("Authorization",admin).contentType("application/json")
+            .content("{\"state\":\"WORKING\",\"revision\":2}")).andExpect(status().isNoContent());
+        String body="{\"documentId\":1,\"revision\":3}";
+        mvc.perform(post(path+"/verify").header("Authorization",admin).contentType("application/json").content(body))
+            .andExpect(status().isUnprocessableEntity());
+        when(deepSeek.complete(anyString(),anyString())).thenReturn("互斥[1]");
+        mvc.perform(post(path+"/verify").header("Authorization",admin).contentType("application/json").content(body))
+            .andExpect(status().isOk());
+        mvc.perform(patch(path).header("Authorization",admin).contentType("application/json")
+            .content("{\"state\":\"DONE\",\"revision\":4}")).andExpect(status().isNoContent());
+        assertEquals("DONE",jdbc.queryForObject("SELECT state FROM qa_topic",String.class));
     }
 }
