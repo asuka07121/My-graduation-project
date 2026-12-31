@@ -27,7 +27,7 @@ function explain(status, url) {
 // 只向项目的同源 API 发送当前标签页的令牌。
 export async function api(url, { method = 'GET', body, params, timeout, signal } = {}) {
   if (!/^\/[a-z]/.test(url)) throw new Error('接口地址无效')
-  const auth = /^\/auth\/(register|login)$/.test(url) ? null : token()
+  const auth = /^\/auth\/(register|login|reset-password)$/.test(url) ? null : token()
   const controller = new AbortController()
   active.add(controller)
   const abort = () => controller.abort()

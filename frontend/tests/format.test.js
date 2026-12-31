@@ -21,6 +21,15 @@ test('模型返回值只能生成安全排版，不能注入 HTML、加载图片
   assert.doesNotMatch(html,/<img|<a\s|<script|<iframe/i)
 })
 
+test('高亮答案而不标记重复题干，保持完整的历史原文',()=>{
+  const fact='死锁的四个必要条件是互斥、请求并保持、不可剥夺和循环等待。'
+  const content='📖 三、死锁 产生'+fact+'  测试问题：死锁的四个必要条件是什么？\n练习题：死锁的四个必要条件'
+  const parts=sourceParts(content,fact+'[2]')
+  assert.equal(parts.map(p=>p.text).join(''),content)
+  assert.deepEqual(parts.filter(p=>p.marked).map(p=>p.text),[fact])
+  assert.ok(!sourceParts('死锁的四个必要条件是什么?',fact).some(p=>p.marked))
+})
+
 test('文字标记保留原文和空白，合并重叠的相同文字',()=>{
   const text='第一句。\n死锁的四个必要条件是互斥、请求并保持。 之后还有其他条件。'
   const parts=sourceParts(text,'**死锁的四个必要条件**是互斥、请求并保持。 [2]')

@@ -1,0 +1,2 @@
+CREATE TABLE app_user(id BIGINT PRIMARY KEY);
+INSERT INTO app_user VALUES (7);

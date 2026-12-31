@@ -7,6 +7,7 @@ import com.learningqa.document.PdfTextExtractor;
 import com.learningqa.entity.LearningDocument;
 import com.learningqa.mapper.LearningDocumentMapper;
 import com.learningqa.service.DocumentChunkPersistence;
+import com.learningqa.service.DocumentDeletionService;
 import com.learningqa.service.LearningDocumentService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -47,7 +48,7 @@ class DocumentChunkPersistenceTest {
         jdbc.execute("SET MODE MySQL");
         jdbc.execute("DROP TABLE IF EXISTS document_chunk");
         jdbc.execute("DROP TABLE IF EXISTS learning_document");
-        jdbc.execute("CREATE TABLE learning_document (id BIGINT PRIMARY KEY, user_id BIGINT DEFAULT 7)");
+        jdbc.execute("CREATE TABLE learning_document (id BIGINT PRIMARY KEY, user_id BIGINT DEFAULT 7, status VARCHAR(20) DEFAULT 'UPLOADED')");
         new ResourceDatabasePopulator(new ClassPathResource("db/document-chunk.sql"))
                 .execute(jdbc.getDataSource());
         jdbc.update("INSERT INTO learning_document (id) VALUES (1), (2)");
@@ -62,16 +63,19 @@ class DocumentChunkPersistenceTest {
 
         assertEquals(List.of("进程", "死锁"), contents(1));
         assertEquals(List.of("其他资料"), contents(2));
+        assertEquals("PROCESSING", jdbc.queryForObject("SELECT status FROM learning_document WHERE id=1", String.class));
     }
 
     @Test
     void failedInsertRestoresExistingChunks() {
         persistence.replace(7L, 1L, List.of(new DocumentChunk(1, 1, "旧片段")));
 
+        jdbc.update("UPDATE learning_document SET status='READY' WHERE id=1");
         assertThrows(DuplicateKeyException.class, () -> persistence.replace(7L, 1L, List.of(
                 new DocumentChunk(1, 1, "新片段"), new DocumentChunk(1, 1, "重复位置"))));
 
         assertEquals(List.of("旧片段"), contents(1));
+        assertEquals("READY", jdbc.queryForObject("SELECT status FROM learning_document WHERE id=1", String.class));
     }
 
     @Test
@@ -84,9 +88,9 @@ class DocumentChunkPersistenceTest {
         when(mapper.findOwned(7L, 1L)).thenReturn(document);
 
         var service = new LearningDocumentService(mapper, pdf.getParent().toString(),
-                new PdfTextExtractor(), new DocumentChunker());
+                new PdfTextExtractor(), new DocumentChunker(), "bge-m3");
         var mvc = MockMvcBuilders.standaloneSetup(
-                new LearningDocumentController(mapper, service, persistence)).build();
+                new LearningDocumentController(mock(DocumentDeletionService.class), service, persistence)).build();
         for (int attempt = 0; attempt < 2; attempt++) {
             mvc.perform(post("/api/documents/1/chunks").principal(() -> "7"))
                     .andExpect(status().isOk())

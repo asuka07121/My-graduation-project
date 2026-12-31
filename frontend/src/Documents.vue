@@ -1,4 +1,5 @@
 <script setup>
+import {onActivated, onDeactivated} from 'vue'
 import {useRoute,useRouter} from 'vue-router'
 import {useStudy} from './store.js'
 import Library from './Library.vue'
@@ -6,22 +7,45 @@ import Library from './Library.vue'
 const route=useRoute()
 const router=useRouter()
 const study=useStudy()
+function refresh() {
+  if (!study.loading) study.loadDocs()
+}
+onActivated(() => {
+  refresh()
+  window.addEventListener('focus', refresh)
+})
+onDeactivated(() => window.removeEventListener('focus', refresh))
+
 function start(id,mode) {
-  if(study.running) {
+  if(study.spaces[mode].running) {
     study.message = '当前问题还在处理中，请稍后再试。'
     return
   }
   study.resetQuestion(mode,id)
-  router.push('/')
+  router.push(mode==='SEARCH'?'/search':'/')
 }
 function uploaded(doc) {
-  study.documents = [doc,...study.documents.filter(d=>d.id!==doc.id)]
-  if(!study.running) study.selectedId = doc.id
+  study.setDocuments([doc,...study.documents.filter(d=>d.id!==doc.id)])
+  for (const space of [study.spaces.RAG,study.spaces.SEARCH]) {
+    if(!space.running && !space.draft && !space.result) space.selectedId = doc.id
+  }
+}
+function busy(id, value) {
+  if (value) study.documentBusy[id] = true
+  else delete study.documentBusy[id]
+}
+function changed(id, fields) {
+  study.setDocuments(study.documents.map(d => d.id === id ? {...d, ...fields} : d))
+}
+function removed(id) {
+  study.setDocuments(study.documents.filter(d => d.id !== id))
 }
 </script>
 <template>
   <Library :documents="study.documents" :courses="study.courses" :loading="study.loading"
     :load-error="study.loadError" :upload-on-open="route.query.upload==='1'"
+    :in-use-ids="study.busyIds"
+    @busy="busy" @changed="changed" @removed="removed"
     @refresh="study.loadDocs()" @uploaded="uploaded" @ask="id=>start(id,'RAG')" @search="id=>start(id,'SEARCH')"
     @opened-upload="router.replace('/library')" @notify="text=>study.message=text"/>
 </template>

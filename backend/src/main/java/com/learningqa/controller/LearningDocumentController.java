@@ -3,10 +3,12 @@ package com.learningqa.controller;
 import com.learningqa.document.DocumentChunker;
 import com.learningqa.document.PdfTextExtractor;
 import com.learningqa.entity.LearningDocument;
-import com.learningqa.mapper.LearningDocumentMapper;
 import com.learningqa.service.DocumentChunkPersistence;
+import com.learningqa.service.DocumentDeletionService;
 import com.learningqa.service.LearningDocumentService;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.http.HttpStatus;
@@ -19,7 +21,6 @@ import org.springframework.web.server.ResponseStatusException;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
-import java.util.Set;
 import java.security.Principal;
 
 import java.util.List;
@@ -29,23 +30,30 @@ import org.springframework.web.bind.annotation.PathVariable;
 @RequestMapping("/api/documents")
 public class LearningDocumentController {
 
-    private final LearningDocumentMapper documentMapper;
+    private final DocumentDeletionService deletionService;
     private final LearningDocumentService documentService;
     private final DocumentChunkPersistence chunkPersistence;
 
     public LearningDocumentController(
-            LearningDocumentMapper documentMapper,
+            DocumentDeletionService deletionService,
             LearningDocumentService documentService,
             DocumentChunkPersistence chunkPersistence) {
-        this.documentMapper = documentMapper;
+        this.deletionService = deletionService;
         this.documentService = documentService;
         this.chunkPersistence = chunkPersistence;
     }
 
     @GetMapping
     public List<LearningDocument> list(Principal user) {
-        return documentMapper.listOwned(Long.parseLong(user.getName()));
+        return documentService.listOwned(Long.parseLong(user.getName()));
     }
+
+    @DeleteMapping("/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void delete(@PathVariable("id") long id, Principal user) {
+        deletionService.delete(Long.parseLong(user.getName()), id);
+    }
+
     @PostMapping(
             value = "/validate",
             consumes = MediaType.MULTIPART_FORM_DATA_VALUE
@@ -55,9 +63,9 @@ public class LearningDocumentController {
             @RequestParam("courseCode") String courseCode
     ) throws IOException {
 
-        if (!Set.of("DS", "CO", "OS", "CN").contains(courseCode)) {
+        if (!documentService.activeCourse(courseCode)) {
             throw new ResponseStatusException(
-                    HttpStatus.BAD_REQUEST, "科目代码无效"
+                    HttpStatus.BAD_REQUEST, "科目不存在或已停用"
             );
         }
 
@@ -92,6 +100,7 @@ public class LearningDocumentController {
             value = "/upload",
             consumes = MediaType.MULTIPART_FORM_DATA_VALUE
     )
+    @org.springframework.transaction.annotation.Transactional
     public LearningDocument upload(
             Principal user,
             @RequestParam("file") MultipartFile file,
@@ -122,10 +131,7 @@ public class LearningDocumentController {
     @PostMapping("/{id}/chunks")
     public ChunkBuildResponse buildChunks(@PathVariable("id") Long id, Principal user) {
         long userId = Long.parseLong(user.getName());
-        List<DocumentChunker.DocumentChunk> chunks = documentService.readChunks(userId, id);
-        if (chunks.isEmpty()) {
-            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "PDF 没有可提取的文本");
-        }
+        List<DocumentChunker.DocumentChunk> chunks = documentService.chunksForBuild(userId, id);
 
         chunkPersistence.replace(userId, id, chunks);
         return new ChunkBuildResponse(id, chunks.size());

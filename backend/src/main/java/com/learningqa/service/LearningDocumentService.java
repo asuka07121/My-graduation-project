@@ -25,18 +25,29 @@ public class LearningDocumentService {
     private final Path storageDirectory;
     private final PdfTextExtractor pdfTextExtractor;
     private final DocumentChunker documentChunker;
+    private final String embeddingModel;
 
     public LearningDocumentService(
             LearningDocumentMapper documentMapper,
             @Value("${app.storage.directory}") String directory,
             PdfTextExtractor pdfTextExtractor,
-            DocumentChunker documentChunker) {
+            DocumentChunker documentChunker,
+            @Value("${app.ollama.model}") String embeddingModel) {
         this.documentMapper = documentMapper;
         this.storageDirectory = Path.of(directory)
                 .toAbsolutePath()
                 .normalize();
         this.pdfTextExtractor = pdfTextExtractor;
         this.documentChunker = documentChunker;
+        this.embeddingModel = embeddingModel;
+    }
+
+    public List<LearningDocument> listOwned(long userId) {
+        return documentMapper.listOwned(userId, embeddingModel);
+    }
+
+    public boolean activeCourse(String code) {
+        return code != null && code.equals(documentMapper.lockActiveCourse(code));
     }
 
     // 调用前必须完成文件和科目校验。
@@ -106,6 +117,22 @@ public class LearningDocumentService {
             throw new ResponseStatusException(
                     HttpStatus.UNPROCESSABLE_ENTITY, "无法读取 PDF 内容", e
             );
+        }
+    }
+
+    // 只有用户明确发起建库才记失败。预览只读，重建失败也不覆盖已有片段的状态。
+    public List<DocumentChunker.DocumentChunk> chunksForBuild(long userId, Long id) {
+        try {
+            var chunks = readChunks(userId, id);
+            if (chunks.isEmpty()) {
+                throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "PDF 没有可提取的文本");
+            }
+            return chunks;
+        } catch (ResponseStatusException e) {
+            if (e.getStatusCode().value() == 422) {
+                documentMapper.markFailedIfEmpty(userId, id);
+            }
+            throw e;
         }
     }
 

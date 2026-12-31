@@ -22,6 +22,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 @SpringBootTest(properties = {
+        "spring.sql.init.schema-locations=classpath:test-identity.sql",
         "spring.datasource.url=jdbc:h2:mem:embeddingIT;MODE=MySQL;DB_CLOSE_DELAY=-1",
         "spring.datasource.username=sa", "spring.datasource.password="
 })
@@ -38,7 +39,7 @@ class DocumentEmbeddingIT {
 
     @Test
     void indexesSampleTwiceWithoutDuplicates() throws Exception {
-        jdbc.execute("CREATE TABLE learning_document (id BIGINT PRIMARY KEY, user_id BIGINT)");
+        jdbc.execute("CREATE TABLE learning_document (id BIGINT PRIMARY KEY, user_id BIGINT, status VARCHAR(20))");
         jdbc.execute("CREATE TABLE document_chunk (id BIGINT PRIMARY KEY, document_id BIGINT, page_number INT, chunk_number INT, content TEXT)");
         // H2 用文本保存 JSON，下面反序列化验证每条向量。
         jdbc.execute("""
@@ -47,7 +48,7 @@ class DocumentEmbeddingIT {
                 """);
         String url = "/api/documents/1/embeddings";
         mvc.perform(post(url).header("Authorization", authorization())).andExpect(status().isNotFound());
-        jdbc.update("INSERT INTO learning_document VALUES (1, 7)");
+        jdbc.update("INSERT INTO learning_document VALUES (1, 7, 'PROCESSING')");
         mvc.perform(post(url).header("Authorization", authorization())).andExpect(status().isConflict());
         var pages = new PdfTextExtractor().extract(Path.of("../output/pdf/os-study-notes.pdf"));
         long id = 10;
@@ -63,6 +64,7 @@ class DocumentEmbeddingIT {
                     .andExpect(jsonPath("$.dimension").value(1024))
                     .andExpect(jsonPath("$.embeddingCount").value(3));
         }
+        assertEquals("READY", jdbc.queryForObject("SELECT status FROM learning_document WHERE id=1", String.class));
         assertEquals(List.of(10L, 11L, 12L), jdbc.queryForList(
                 "SELECT chunk_id FROM document_embedding WHERE model_name='bge-m3' ORDER BY chunk_id", Long.class));
         assertEquals(4, jdbc.queryForObject("SELECT COUNT(*) FROM document_embedding", Integer.class));

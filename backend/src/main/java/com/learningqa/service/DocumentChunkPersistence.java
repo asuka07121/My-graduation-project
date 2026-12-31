@@ -37,5 +37,8 @@ public class DocumentChunkPersistence {
             statement.setInt(3, chunk.chunkNumber());
             statement.setString(4, chunk.text());
         });
+        // 旧向量随旧片段级联删除。片段和待生成向量的状态在同一事务提交。
+        jdbc.update("UPDATE learning_document SET status = 'PROCESSING' WHERE id = ? AND user_id = ?",
+                documentId, userId);
     }
 }

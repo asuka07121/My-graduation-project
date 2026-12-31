@@ -21,14 +21,19 @@ export function sourceParts(content, answer) {
   const matches = new Set()
   const text = Array.from(answer.replace(/\[\d+\]|[*_`]/g,'').trim())
   for(let i=0;i<=text.length-size;i++) matches.add(text.slice(i,i+size).join(''))
-  const chars = Array.from(content)
   const parts = []
-  let end = 0
-  for(let i=0;i<chars.length;i++) {
-    if(i+size <= chars.length && matches.has(chars.slice(i,i+size).join(''))) end = i+size
-    const marked = i < end
-    if(parts.at(-1)?.marked !== marked) parts.push({marked,text:''})
-    parts.at(-1).text += chars[i]
+  // 保留题干用于阅读，但不把疑问句、练习题当作支持结论的原文。
+  const sentences = content.match(/[^。！？!?\n]*[。！？!?\n]|[^。！？!?\n]+$/gu) ?? []
+  for(const sentence of sentences) {
+    const skip = /[?？]$|(?:测试问题|思考题|练习题|例题|习题)\s*[：:]/u.test(sentence)
+    const chars = Array.from(sentence)
+    let end = 0
+    for(let i=0;i<chars.length;i++) {
+      if(!skip && i+size<=chars.length && matches.has(chars.slice(i,i+size).join(''))) end = i+size
+      const marked = i < end
+      if(parts.at(-1)?.marked !== marked) parts.push({marked,text:''})
+      parts.at(-1).text += chars[i]
+    }
   }
   return parts
 }

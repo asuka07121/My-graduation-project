@@ -1,21 +1,35 @@
 <script setup>
 import {computed, nextTick, ref, watch} from 'vue'
 import {ElSelect,ElOption} from 'element-plus/es/components/select/index.mjs'
-import { BookOpenText, Search, MessageCircle, ArrowUp, CloudUpload, LoaderCircle, FileText, LibraryBig } from 'lucide-vue-next'
+import { ChevronDown, ChevronUp, BookOpenText, Search, MessageCircle, ArrowUp, CloudUpload, LoaderCircle, FileText, LibraryBig } from 'lucide-vue-next'
 import Reading from './Reading.vue'
-import {useStudy} from './store.js'
+import {canQuery, useStudy} from './store.js'
 
 const study=useStudy()
 const area=ref()
+const foldButton=ref()
+const space=computed(()=>study.active)
+const searching=computed(()=>study.mode==='SEARCH')
+async function toggleFold() {
+  space.value.folded=!folded.value
+  await nextTick()
+  if(folded.value) foldButton.value?.focus()
+  else { resize(); area.value?.focus() }
+}
 const options=[
   {mode:'RAG',label:'资料问答',icon:BookOpenText,prompt:'针对当前资料提问…',hint:'问题和相关原文将发送给 DeepSeek，回答会标注引用。'},
   {mode:'SEARCH',label:'语义检索',icon:Search,prompt:'描述你想找的内容…',hint:'仅在本机检索所选资料，按相似度显示相关片段。'},
   {mode:'CHAT',label:'普通问答',icon:MessageCircle,prompt:'输入一个学习问题…',hint:'仅将问题发送给 DeepSeek，不使用资料或历史对话。'},
 ]
+const askModes=options.filter(o=>o.mode!=='SEARCH')
 const option=computed(()=>options.find(o=>o.mode===study.mode))
-const missing=computed(()=>study.mode!=='CHAT' && study.selectedId==null)
-const inProgress=computed(()=>study.running || study.result)
-const canSend=computed(()=>!study.running && !missing.value && !!study.draft.trim() && study.draft.length <= 2000)
+const missing=computed(()=>study.mode!=='CHAT' && study.active.selectedId==null)
+const selected=computed(()=>study.documents.find(doc=>doc.id===study.active.selectedId))
+const unavailable=computed(()=>study.mode!=='CHAT' && selected.value &&
+  (study.documentBusy[selected.value.id] || !canQuery(selected.value)))
+const inProgress=computed(()=>!!(space.value.running || space.value.result))
+const folded=computed(()=>inProgress.value && space.value.folded)
+const canSend=computed(()=>!study.active.running && !missing.value && !unavailable.value && !!study.active.draft.trim() && study.active.draft.length <= 2000)
 const title=computed(()=>study.mode==='SEARCH'?'想在资料里找什么？':study.mode==='CHAT'?'今天想了解什么？':'从一个问题开始')
 const submitText=computed(()=>study.mode==='SEARCH'?'检索原文':'发送问题')
 function resize() {
@@ -23,7 +37,13 @@ function resize() {
   area.value.style.height='auto'
   area.value.style.height=Math.min(156,area.value.scrollHeight)+'px'
 }
-watch(()=>study.draft, resize, {flush:'post'})
+const sendHint = computed(()=> {
+  if(study.active.running) return '请等待当前请求完成'
+  if(missing.value) return study.loading ? '正在读取资料' : '请先上传或选择 PDF'
+  if(unavailable.value) return '请等待资料建库完成'
+  return study.active.draft.trim() ? submitText.value : '请先输入问题'
+})
+watch([()=>study.mode,()=>study.active.draft,folded], resize, {flush:'post'})
 function submit() {
   if(canSend.value) study.send()
 }
@@ -33,42 +53,51 @@ function enter(e) {
   submit()
 }
 function changeMode(mode) {
-  study.mode=mode
-  study.askError=''
-  nextTick(()=>area.value?.focus())
+  study.switchMode(mode)
+  nextTick(()=>folded.value ? foldButton.value?.focus() : area.value?.focus())
 }
 </script>
 
 <template>
   <div class="qa" :class="{started:inProgress}">
-    <Reading v-if="study.result" :result="study.result"/>
-    <div class="pending" role="status" v-else-if="study.running">
-      <h1>{{study.draft}}</h1>
+    <Reading v-if="study.active.result" :result="study.active.result"/>
+    <div class="pending" role="status" v-else-if="study.active.running">
+      <h1>{{study.active.draft}}</h1>
       <p><LoaderCircle :size="19" class="spin"/>{{ study.mode==='SEARCH' ? '正在检索资料…' : study.mode==='CHAT' ? '正在生成回答…' : '正在查找原文并生成回答…' }}</p>
     </div>
     <div v-else class="intro">
       <svg viewBox="0 0 120 74" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7">
         <path v-for="n in 6" :key="n" :d="`M60 61Q42 ${47-n*3} ${7+n*4} ${49-n*6}M60 61Q78 ${47-n*3} ${113-n*4} ${49-n*6}`"/>
-        <path fill="#c58b29" stroke="none" d="M65 2q1 12 11 13-10 1-11 13-1-12-11-13 10-1 11-13Z"/>
+        <path fill="#c58b29" stroke="none" d="M60 2q1 12 11 13-10 1-11 13-1-12-11-13 10-1 11-13Z"/>
       </svg>
       <h1>{{ title }}</h1>
     </div>
-    <div class="composer">
-      <div v-if="study.askError" role="alert" class="error">{{study.askError}} <RouterLink v-if="study.mode!=='CHAT'" class="text-link" to="/library">查看资料</RouterLink></div>
-      <form @submit.prevent="submit">
+    <div class="composer" :class="{folded}">
+      <button v-if="folded" type="button" class="reopen" ref="foldButton" :aria-label="searching?'展开检索框':'展开提问框'" aria-expanded="false" aria-controls="ask-form" @click="toggleFold">
+        <component :is="option.icon" :size="17"/>{{ option.label }}
+        <span class="truncate">{{ space.draft || (searching ? '展开检索框' : '展开提问框') }}</span><ChevronUp :size="18"/>
+      </button>
+      <div v-if="study.active.askError" role="alert" class="error">{{study.active.askError}} <RouterLink v-if="study.mode!=='CHAT'" class="text-link" to="/library">查看资料</RouterLink></div>
+      <form id="ask-form" v-show="!folded" @submit.prevent="submit">
         <div class="modes" role="group" aria-label="提问方式">
-          <button v-for="o in options" :key="o.mode" type="button" :disabled="study.running" :aria-pressed="study.mode===o.mode" @click="changeMode(o.mode)">
-           <component :is="o.icon" :size="16"/>{{o.label}}
+          <template v-if="!searching">
+            <button v-for="o in askModes" :key="o.mode" type="button" :aria-pressed="study.mode===o.mode" @click="changeMode(o.mode)">
+              <component :is="o.icon" :size="16"/>{{o.label}}
+            </button>
+          </template>
+          <span v-else class="search-title"><Search :size="16"/>语义检索</span>
+          <button v-if="inProgress" type="button" class="fold" aria-expanded="true" aria-controls="ask-form" :aria-label="searching?'收起检索框':'收起提问框'" @click="toggleFold">
+            <ChevronDown :size="18"/>收起
           </button>
         </div>
-        <textarea ref="area" id="question" v-model="study.draft" :placeholder="option.prompt" :readonly="study.running" aria-label="问题" rows="1" maxlength="2000" @keydown.enter="enter" @vue:mounted="resize"/>
+        <textarea ref="area" id="question" v-model="study.active.draft" :placeholder="option.prompt" :readonly="study.active.running" aria-label="问题" aria-describedby="send-hint" rows="1" maxlength="2000" @keydown.enter="enter" @vue:mounted="resize"/>
         <div class="foot">
           <template v-if="study.mode!=='CHAT'">
             <div class="choose" v-if="study.documents.length">
               <FileText :size="16"/>
-              <ElSelect v-model="study.selectedId" filterable aria-label="选择资料" placeholder="选择资料" :disabled="study.running" no-match-text="没有匹配的资料" popper-class="picker" @change="study.askError=''">
+              <ElSelect v-model="study.active.selectedId" filterable aria-label="选择资料" placeholder="选择资料" :disabled="study.active.running" no-match-text="没有匹配的资料" popper-class="picker" @change="study.active.askError=''">
                 <ElOption v-for="doc in study.documents" :key="doc.id" :value="doc.id" :label="doc.originalName">
-                  <span :title="doc.originalName">{{doc.originalName}}</span>
+                  <span :title="doc.originalName">{{doc.originalName}}{{study.documentBusy[doc.id] ? '（处理中）' : !canQuery(doc) ? '（待建库）' : ''}}</span>
                 </ElOption>
               </ElSelect>
             </div>
@@ -77,13 +106,19 @@ function changeMode(mode) {
             <RouterLink v-else class="upload" to="/library?upload=1"><CloudUpload :size="17"/>选择 PDF 上传</RouterLink>
           </template>
           <span v-else class="quiet">单次提问</span>
-          <small v-if="study.draft.length>1600">{{study.draft.length}} / 2000</small>
-          <button class="go" type="submit" :disabled="!canSend" :aria-label="submitText" :title="submitText"><ArrowUp :size="21" :stroke-width="2.3"/></button>
+          <small v-if="study.active.draft.length>1600">{{study.active.draft.length}} / 2000</small>
+          <span class="action" :title="sendHint">
+            <button class="go" type="submit" :disabled="!canSend" :aria-label="submitText" aria-describedby="send-hint"><ArrowUp :size="21" :stroke-width="2.3"/></button>
+          </span>
         </div>
       </form>
-      <div class="hint">
+      <div v-show="!folded" id="send-hint" class="hint">
         <span v-if="study.loadError && study.mode!=='CHAT'" role="alert" class="error">{{study.loadError}}</span>
         <span v-else-if="missing && !study.loading">请先上传可提取文字的 PDF，或切换到普通问答。</span>
+        <span v-else-if="unavailable" role="status">
+          {{study.documentBusy[study.active.selectedId] ? '这份资料正在处理，请稍候。' : '请先在知识库完成建库，或选择其他资料。'}}
+          <RouterLink v-if="inProgress" class="text-link" to="/library">查看资料</RouterLink>
+        </span>
         <span v-else>{{option.hint}}</span>
       </div>
       <RouterLink v-if="!inProgress" class="shortcut" to="/library"><LibraryBig :size="16"/>前往知识库</RouterLink>
@@ -111,11 +146,22 @@ textarea {height:33px;min-height:65px;margin:15px 0 10px;resize:none;display:blo
 .foot {gap:10px;font-size:14px;color:var(--muted)}
 .foot small {margin-left:auto}
 .quiet {margin-left:9px}
-.go {margin-left:auto;color:white;border-radius:50%;background:var(--accent);width:38px;height:38px;flex-shrink:0;justify-content:center}
+.action {margin-left:auto}
+.action:has(:disabled){cursor:not-allowed}
+.go:disabled {pointer-events:none}
+.go {color:white;border-radius:50%;background:var(--accent);width:38px;height:38px;flex-shrink:0;justify-content:center}
 .go:disabled {background:#e1e6ec;color:#647389;opacity:1}
 .go:enabled:hover {background:#1e3f71}
 form:has(textarea:focus-visible) {outline:2px solid #6083b8;outline-offset:1px}
-.foot small+.go {margin:0}
+.foot small+.action {margin:0}
+.modes button.fold {margin-left:auto;font-weight:500}
+.modes button.fold:hover,.reopen:hover {background:var(--tint)}
+.search-title,.reopen {display:flex;align-items:center;color:var(--accent);font-size:14px;font-weight:600;gap:8px}
+.search-title {padding:7px 9px}
+.reopen {width:100%;padding:11px 16px;background:white;border-radius:12px;border:1px solid #cbd3db;white-space:nowrap}
+.reopen span {color:var(--muted);font-weight:400;flex:1;margin-left:6px}
+.started .composer.folded {padding-top:4px}
+@media(max-width:390px){.modes button.fold{padding-inline:4px;gap:1px}}
 .choose {max-width:min(340px,calc(100% - 50px));min-width:0;gap:7px;border-radius:8px;background:#f4f6f8;color:#385783;padding:0 0 0 11px}
 .choose :deep(.el-select) {width:270px;max-width:calc(100% - 24px)}
 .choose :deep(.el-select__wrapper){background:transparent;box-shadow:none;padding:7px 10px 7px 0}
@@ -147,9 +193,9 @@ form:has(textarea:focus-visible) {outline:2px solid #6083b8;outline-offset:1px}
  .pending{padding:24px 18px}
  .choose {max-width:calc(100% - 54px)}
  .foot small {display:none}
- .foot small+.go {margin-left:auto}
+ .foot small+.action {margin-left:auto}
  textarea{max-height:22dvh;margin:8px 0}
 }
-@media(max-width:370px){.modes button svg{display:none}}
+@media(max-width:370px){.modes button:not(.fold) svg{display:none}}
 @media(max-height:540px){.intro{display:none}.composer{margin:auto}.hint,.shortcut{margin-top:6px}.started .composer {max-height:62dvh;overflow:auto}}
 </style>

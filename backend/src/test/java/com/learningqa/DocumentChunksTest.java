@@ -2,6 +2,7 @@ package com.learningqa;
 
 import com.learningqa.document.DocumentChunker;
 import com.learningqa.service.DocumentChunkPersistence;
+import com.learningqa.service.DocumentDeletionService;
 import com.learningqa.entity.LearningDocument;
 import com.learningqa.controller.LearningDocumentController;
 import com.learningqa.mapper.LearningDocumentMapper;
@@ -31,9 +32,9 @@ class DocumentChunksTest {
         when(mapper.findOwned(7L, 17L)).thenReturn(document);
 
         var service = new LearningDocumentService(
-                mapper, pdf.getParent().toString(), new PdfTextExtractor(), new DocumentChunker());
+                mapper, pdf.getParent().toString(), new PdfTextExtractor(), new DocumentChunker(), "bge-m3");
         var mvc = MockMvcBuilders.standaloneSetup(new LearningDocumentController(
-                mapper, service, mock(DocumentChunkPersistence.class)))
+                mock(DocumentDeletionService.class), service, mock(DocumentChunkPersistence.class)))
                 .build();
 
         var result = mvc.perform(get("/api/documents/17/chunks").principal(() -> "7"))

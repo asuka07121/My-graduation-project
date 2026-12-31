@@ -1,0 +1,2 @@
+CREATE TABLE app_user(id BIGINT PRIMARY KEY,role_code VARCHAR(10),enabled BOOLEAN,auth_version BIGINT);
+INSERT INTO app_user VALUES(7,'STUDENT',TRUE,0),(8,'STUDENT',TRUE,0);

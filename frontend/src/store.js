@@ -1,13 +1,30 @@
 import { defineStore } from 'pinia'
 import { api, token, setToken } from './api.js'
 
+// 旧接口没有片段统计，不能仅凭 UPLOADED 判断旧资料不可用。
+export function canQuery(doc) {
+  return !!doc && (doc.status === 'READY' || doc.chunkCount == null)
+}
+
+const workspace = () => ({ draft:'', selectedId:null, result:null, running:false, askError:'', folded:false })
+
 export const useStudy = defineStore('study', {
   state: () => ({
     user: null, notice: '', ready: false, documents: [], courses: [], loading: false, loadError: '',
+    documentBusy: {},
     history: [], more: false, historyError: '', historyBusy: false, serial: 0, historySerial: 0,
-    message: '', selectedId: null, mode: 'RAG', draft: '', result: null, running: false, askError: '',
+    message: '', mode: 'RAG', lastAsk: 'RAG',
+    spaces: {RAG: workspace(), CHAT: workspace(), SEARCH: workspace()},
   }),
+  getters: {
+    active: state => state.spaces[state.mode],
+    busyIds: state => [state.spaces.SEARCH, state.spaces.RAG].filter(s=>s.running).map(s=>s.selectedId),
+  },
   actions: {
+    switchMode(mode) {
+      if(mode !== 'SEARCH') this.lastAsk = mode
+      this.mode = mode
+    },
     async restore() {
       if (this.ready) return
       this.ready = true
@@ -18,6 +35,7 @@ export const useStudy = defineStore('study', {
     enter(user) {
       this.user = user
       this.notice = ''
+      if (user.role === 'ADMIN') return
       this.loadDocs()
       this.loadHistory()
     },
@@ -38,16 +56,32 @@ export const useStudy = defineStore('study', {
       catch (e) { if (e.status !== 401) notice = '已退出本地账号，服务端暂未确认退出。' }
       this.clear(notice)
     },
+    setDocuments(documents) {
+      // 上传、建库、删除的结果优先于更早发出的列表请求。
+      this.serial++
+      this.loading = false
+      this.documents = documents
+      for (const space of [this.spaces.RAG, this.spaces.SEARCH]) {
+        if (!documents.some(d => d.id === space.selectedId)) {
+          space.selectedId = (documents.find(canQuery) ?? documents[0])?.id ?? null
+          space.askError = ''
+        }
+        if (space.result && !documents.some(d => d.id === space.result.documentId)) {
+          space.result = null
+          space.folded = false
+        }
+      }
+    },
     async loadDocs() {
       const tag = ++this.serial
+      const session = token()
       this.loading = true
       this.loadError = ''
       try {
-        const [documents, courses] = await Promise.all([api('/documents'), api('/courses')])
-        if (tag !== this.serial) return
-        this.documents = documents
+        const [documents, courses] = await Promise.all([api('/documents'), api('/study/courses')])
+        if (tag !== this.serial || session !== token()) return
         this.courses = courses
-        if (!documents.some(d => d.id === this.selectedId)) this.selectedId = documents[0]?.id ?? null
+        this.setDocuments(documents)
       } catch(e) {
         if (!e.cancelled && tag === this.serial) this.loadError = e.message
       } finally {
@@ -57,49 +91,58 @@ export const useStudy = defineStore('study', {
     async loadHistory(append = false) {
       if (append && (this.historyBusy || !this.more)) return
       const tag = ++this.historySerial
+      const session = token()
       this.historyError = ''
       this.historyBusy = true
       const beforeId = append ? this.history.at(-1)?.id : undefined
       const limit = append ? 20 : Math.min(100, Math.max(20, this.history.length))
       try {
         const rows = await api('/history', {params:{beforeId,limit}})
-        if (tag !== this.historySerial) return
+        if (tag !== this.historySerial || session !== token()) return
         this.history = append ? [...this.history,...rows] : rows
         this.more = rows.length === limit
       } catch(e) {
-        if (!e.cancelled && tag === this.historySerial) this.historyError = e.message
+        if (!e.cancelled && session === token() && tag === this.historySerial) this.historyError = e.message
       } finally {
-        if (tag === this.historySerial) this.historyBusy = false
+        if (session === token() && tag === this.historySerial) this.historyBusy = false
       }
     },
-    resetQuestion(mode = this.mode, documentId = this.selectedId) {
-      if (this.running) return
-      this.draft = ''
-      this.mode = mode
-      this.selectedId = documentId
-      this.result = null
-      this.askError = ''
+    resetQuestion(mode = this.lastAsk, documentId = this.spaces[mode].selectedId) {
+      if (this.spaces[mode].running) return
+      this.switchMode(mode)
+      this.spaces[mode] = {...workspace(), selectedId:documentId}
     },
     async send() {
-      const question = this.draft.trim()
+      // 异步响应只更新发起请求的模式。
+      const space = this.active
+      const question = space.draft.trim()
       const mode = this.mode
-      const doc = this.documents.find(d => d.id === this.selectedId)
-      if (this.running || !question || question.length > 2000 || (mode !== 'CHAT' && !doc)) return
-      this.running = true
-      this.askError = ''
-      this.result = null
+      const doc = this.documents.find(d => d.id === space.selectedId)
+      if (space.running || !question || question.length > 2000) return
+      if (mode !== 'CHAT' && (!canQuery(doc) || this.documentBusy[doc.id])) return
+      const session = token()
+      space.running = true
+      space.folded = false
+      space.askError = ''
+      space.result = null
       try {
         const url = mode === 'CHAT' ? '/chat' : '/documents/' + doc.id + (mode === 'RAG' ? '/ask' : '/search')
         const data = await api(url, {method:'POST', body: {question}})
-        this.result = {
-          question, mode, documentName: mode === 'CHAT' ? null : doc.originalName,
+        if (session !== token() || (mode !== 'CHAT' && !this.documents.some(d => d.id === doc.id))) return
+        space.result = {
+          question, mode, documentId: mode === 'CHAT' ? null : doc.id,
+          documentName: mode === 'CHAT' ? null : doc.originalName,
           ...(mode === 'SEARCH' ? { hits: data } : data),
         }
-        this.draft = ''
+        space.draft = ''
         if (mode !== 'SEARCH') this.loadHistory()
       } catch(e) {
-        if (!e.cancelled && e.status !== 401) this.askError = e.message
-      } finally { this.running = false }
+        if (!e.cancelled && e.status !== 401 && session === token()) {
+          space.folded = false
+          space.askError = e.message
+          if (mode !== 'CHAT' && [404, 409].includes(e.status)) this.loadDocs()
+        }
+      } finally { if (session === token()) space.running = false }
     },
   },
 })

@@ -1,7 +1,7 @@
 <script setup>
 import {ref} from 'vue'
 import {useRouter} from 'vue-router'
-import {LogOut, LibraryBig, History, ChevronRight} from 'lucide-vue-next'
+import {LogOut, LibraryBig, History, ChevronRight, LockKeyhole, KeyRound} from 'lucide-vue-next'
 import {useStudy} from './store.js'
 const study=useStudy()
 const router=useRouter()
@@ -20,11 +20,14 @@ async function logout() {
         <div class="avatar">{{study.user.username[0].toUpperCase()}}</div>
         <div><h2>{{study.user.username}}</h2><p>账号 ID　{{study.user.id}}</p></div>
       </div>
-      <RouterLink to="/library"><LibraryBig :size="19"/>个人知识库<ChevronRight :size="16"/></RouterLink>
-      <RouterLink to="/history"><History :size="19"/>历史记录<ChevronRight :size="16"/></RouterLink>
-      <section>
+      <RouterLink v-if="study.user.role!=='ADMIN'" to="/library"><LibraryBig :size="19"/>个人知识库<ChevronRight :size="16"/></RouterLink>
+      <RouterLink v-if="study.user.role!=='ADMIN'" to="/history"><History :size="19"/>历史记录<ChevronRight :size="16"/></RouterLink>
+      <RouterLink to="/account/password"><LockKeyhole :size="19"/>修改密码<ChevronRight :size="16"/></RouterLink>
+      <RouterLink to="/account/recovery"><KeyRound :size="19"/>生成恢复码<ChevronRight :size="16"/></RouterLink>
+      <p>恢复码用于忘记密码时验证身份。请提前生成并妥善保存。</p>
+      <section v-if="study.user.role!=='ADMIN'">
         <h3>资料与隐私</h3>
-        <p>语义检索使用本地向量模型。普通问答会把问题发送给 DeepSeek，资料问答还会发送与问题相关的原文片段。请只使用可以发送到云端的内容。</p>
+        <p>语义检索使用本地向量模型。普通问答会把问题发送给 DeepSeek，资料问答和智能练习还会发送与问题相关的原文片段。请只使用可以发送到云端的内容。</p>
         <p>问答记录保留当时的回答和引用原文。重新构建资料不会更新已有记录，可在历史记录中单独删除。</p>
       </section>
       <button class="secondary" @click="logout" :disabled="leaving"><LogOut :size="17"/>{{leaving?'正在退出…':'退出登录'}}</button>

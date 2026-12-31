@@ -55,6 +55,12 @@ public class DocumentEmbeddingService {
                 String json = mapper.writeValueAsString(vector);
                 rows.add(new Row(chunk.id(), json));
             } catch (RestClientException | IllegalStateException | JsonProcessingException e) {
+                // 只标记本轮片段。若别的请求已完成建库或替换了片段，旧请求不能改写新状态。
+                jdbc.update("""
+                        UPDATE learning_document SET status = 'FAILED'
+                        WHERE id = ? AND user_id = ? AND status <> 'READY'
+                          AND EXISTS (SELECT 1 FROM document_chunk WHERE document_id = ? AND id = ?)
+                        """, documentId, userId, documentId, chunk.id());
                 throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "片段向量化失败，请检查 Ollama", e);
             }
         }
@@ -94,5 +100,7 @@ public class DocumentEmbeddingService {
             statement.setInt(3, result.dimension());
             statement.setString(4, row.json());
         });
+        jdbc.update("UPDATE learning_document SET status = 'READY' WHERE id = ? AND user_id = ?",
+                id, userId);
     }
 }

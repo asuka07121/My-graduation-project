@@ -53,18 +53,21 @@ public class HistoryService {
         }
     }
 
-    public List<Summary> list(long userId, Long beforeId, int limit) {
+    public List<Summary> list(long userId, Long beforeId, int limit, String mode) {
+        if (mode != null && !mode.equals("CHAT") && !mode.equals("RAG")) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "未知问答类型");
+        }
         if (limit < 1 || limit > 100 || (beforeId != null && beforeId < 1)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "limit 应为 1 到 100，beforeId 必须为正数");
         }
         return jdbc.query("""
                 SELECT id, mode, document_id, document_name, question, created_at
-                FROM qa_history WHERE user_id = ? AND id < ?
+                FROM qa_history WHERE user_id = ? AND id < ? AND (? IS NULL OR mode = ?)
                 ORDER BY id DESC LIMIT ?
                 """, (rs, i) -> new Summary(rs.getLong("id"), rs.getString("mode"),
                 rs.getObject("document_id", Long.class), rs.getString("document_name"),
                 rs.getString("question"), rs.getTimestamp("created_at").toInstant()),
-                userId, beforeId == null ? Long.MAX_VALUE : beforeId, limit);
+                userId, beforeId == null ? Long.MAX_VALUE : beforeId, mode, mode, limit);
     }
 
     public Detail detail(long userId, long id) {

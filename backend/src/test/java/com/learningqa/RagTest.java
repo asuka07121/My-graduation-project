@@ -42,6 +42,8 @@ class RagTest {
                         .jsonPath("$.messages[1].content").value(containsString("循环等待")))
                 .andExpect(org.springframework.test.web.client.match.MockRestRequestMatchers
                         .jsonPath("$.messages[1].content").value(not(containsString("chunkId"))))
+                .andExpect(org.springframework.test.web.client.match.MockRestRequestMatchers
+                        .jsonPath("$.messages[1].content").value(not(containsString("测试问题"))))
                 .andRespond(withSuccess("""
                         {"choices":[{"finish_reason":"stop","message":{"content":"%s"}}]}
                         """.formatted(answer), MediaType.APPLICATION_JSON));
@@ -65,6 +67,7 @@ class RagTest {
 
     @Test
     void rejectsMissingAndUnknownReferences() throws Exception {
+        ask("回答[1]").andExpect(status().isBadGateway());
         ask("回答[3]").andExpect(status().isBadGateway());
         ask("回答").andExpect(status().isBadGateway());
     }

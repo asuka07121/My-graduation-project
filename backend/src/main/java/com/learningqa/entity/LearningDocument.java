@@ -2,6 +2,7 @@ package com.learningqa.entity;
 
 import com.baomidou.mybatisplus.annotation.IdType;
 import com.baomidou.mybatisplus.annotation.TableId;
+import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableName;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import lombok.Getter;
@@ -26,4 +27,10 @@ public class LearningDocument {
     private Long fileSize;
     private String status;
     private LocalDateTime createdAt;
+
+    // 列表查询按当前模型统计，上传新资料时两个计数均为 0。
+    @TableField(exist = false)
+    private int chunkCount;
+    @TableField(exist = false)
+    private int embeddingCount;
 }

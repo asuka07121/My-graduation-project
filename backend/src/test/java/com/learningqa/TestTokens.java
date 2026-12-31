@@ -16,6 +16,7 @@ public final class TestTokens {
         Instant now = Instant.now();
         var header = JwsHeader.with(MacAlgorithm.HS256).build();
         var claims = JwtClaimsSet.builder().subject(Long.toString(userId)).id("test-session-" + userId)
+                .claim("role","STUDENT").claim("version",0)
                 .issuedAt(now.minusSeconds(120))
                 .expiresAt(now.plusSeconds(expiresInSeconds)).build();
         return "Bearer " + encoder.encode(JwtEncoderParameters.from(header, claims)).getTokenValue();

@@ -42,7 +42,7 @@ class HistoryTest {
     @BeforeAll
     static void schema(@Autowired JdbcTemplate jdbc) {
         jdbc.execute("CREATE TABLE learning_document (id BIGINT PRIMARY KEY, original_name VARCHAR(255))");
-        new ResourceDatabasePopulator(new ClassPathResource("db/accounts.sql"),
+        new ResourceDatabasePopulator(new ClassPathResource("db/accounts.sql"), new ClassPathResource("db/study.sql"),
                 new ClassPathResource("db/document-chunk.sql"), new ClassPathResource("db/qa-history.sql"))
                 .execute(jdbc.getDataSource());
         // H2 将 setString 传给 JSON 列时会额外包一层引号，测试库用文本模拟 MySQL 的 JSON 读写。
@@ -128,6 +128,27 @@ class HistoryTest {
                 .andExpect(jsonPath("$.citations").isEmpty());
         assertEquals("CHAT", list("?beforeId=" + id).get(0).get("mode").asText());
         mvc.perform(get("/api/history?limit=0").header("Authorization", owner)).andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void filtersBeforePaginationAndScopesToCurrentUser() throws Exception {
+        when(deepSeek.ask("死锁？")).thenReturn("普通回答");
+        when(deepSeek.complete(anyString(), anyString())).thenReturn("当前资料不足以回答这个问题。");
+        for (int i = 0; i < 2; i++) {
+            ask("/api/chat", owner).andExpect(status().isOk());
+            ask("/api/documents/1/ask", owner).andExpect(status().isOk());
+        }
+        ask("/api/chat", other).andExpect(status().isOk());
+        var all = list("");
+        assertEquals(4, all.size());
+        var first = list("?mode=CHAT&limit=1");
+        assertEquals(all.get(1), first.get(0));
+        var next = list("?mode=CHAT&limit=1&beforeId=" + first.get(0).get("id").asLong());
+        assertEquals(all.get(3), next.get(0));
+        assertEquals(2, list("?mode=RAG").size());
+        assertEquals(2, list("?mode=CHAT").size());
+        mvc.perform(get("/api/history?mode=SEARCH").header("Authorization", owner))
+                .andExpect(status().isBadRequest());
     }
 
     @Test

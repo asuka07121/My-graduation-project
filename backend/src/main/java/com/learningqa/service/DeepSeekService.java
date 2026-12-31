@@ -30,6 +30,10 @@ public class DeepSeekService {
     }
 
     String complete(String systemPrompt, String userMessage) {
+        return complete(systemPrompt,userMessage,1024);
+    }
+
+    String complete(String systemPrompt,String userMessage,int maxTokens) {
         if (apiKey.isEmpty()) {
             throw new ChatException(HttpStatus.SERVICE_UNAVAILABLE, "请在后端配置 DEEPSEEK_API_KEY 并重启");
         }
@@ -40,7 +44,7 @@ public class DeepSeekService {
                         new Message("user", userMessage)),
                 "stream", false,
                 "thinking", Map.of("type", "disabled"),
-                "max_tokens", 1024);
+                "max_tokens", maxTokens);
 
         JsonNode response;
         try {

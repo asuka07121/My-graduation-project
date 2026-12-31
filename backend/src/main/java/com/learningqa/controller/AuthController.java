@@ -29,9 +29,44 @@ public class AuthController {
     }
 
     @PostMapping("/register")
-    @ResponseStatus(HttpStatus.CREATED)
-    public AccountService.User register(@RequestBody Credentials request) {
-        return accounts.register(request.username(), request.password());
+    public ResponseEntity<?> register(@RequestBody Credentials request,
+                                      @RequestParam(defaultValue = "false") boolean withRecoveryCode) {
+        var registration = accounts.register(request.username(), request.password(), withRecoveryCode);
+        return ResponseEntity.status(HttpStatus.CREATED).cacheControl(CacheControl.noStore())
+                .body(withRecoveryCode ? registration :
+                        new AccountService.User(registration.id(), registration.username()));
+    }
+
+    public record PasswordChange(String currentPassword, String newPassword) {
+        @Override public String toString() { return "PasswordChange[redacted]"; }
+    }
+
+    public record Reset(String username, String recoveryCode, String newPassword) {
+        @Override public String toString() { return "Reset[redacted]"; }
+    }
+
+    public record RecoveryCode(String recoveryCode) {
+        @Override public String toString() { return "RecoveryCode[redacted]"; }
+    }
+
+    private ResponseEntity<RecoveryCode> codeResponse(String code) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(new RecoveryCode(code));
+    }
+
+    @PostMapping("/recovery-code")
+    public ResponseEntity<RecoveryCode> issue(Principal principal, @RequestBody PasswordChange request) {
+        return codeResponse(accounts.issueRecoveryCode(Long.parseLong(principal.getName()), request.currentPassword()));
+    }
+
+    @PostMapping("/change-password")
+    public ResponseEntity<RecoveryCode> change(Principal principal, @RequestBody PasswordChange request) {
+        return codeResponse(accounts.changePassword(Long.parseLong(principal.getName()),
+                request.currentPassword(), request.newPassword()));
+    }
+
+    @PostMapping("/reset-password")
+    public ResponseEntity<RecoveryCode> reset(@RequestBody Reset request) {
+        return codeResponse(accounts.resetPassword(request.username(), request.recoveryCode(), request.newPassword()));
     }
 
     @PostMapping("/login")

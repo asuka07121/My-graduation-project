@@ -12,7 +12,9 @@ import org.springframework.test.web.servlet.MockMvc;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
-@SpringBootTest
+@SpringBootTest(properties={"spring.datasource.url=jdbc:h2:mem:api;MODE=MySQL",
+        "spring.datasource.username=sa","spring.datasource.password=",
+        "spring.sql.init.encoding=UTF-8","spring.sql.init.schema-locations=classpath:api-schema.sql,classpath:db/study.sql"})
 @AutoConfigureMockMvc
 class ApiIntegrationTest {
     @Autowired

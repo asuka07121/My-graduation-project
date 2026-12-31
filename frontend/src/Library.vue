@@ -2,18 +2,20 @@
 import { computed, nextTick, onBeforeUnmount, reactive, ref, shallowRef, watch } from 'vue'
 import {
   Check, ChevronDown, ChevronLeft, ChevronRight, CircleAlert, CloudUpload, FileText,
-  LoaderCircle, MessageSquareText, RefreshCw, Search, Upload, X
+  LoaderCircle, MessageSquareText, RefreshCw, Search, Trash2, Upload, X
 } from 'lucide-vue-next'
 import { api } from './api.js'
+import { canQuery } from './store.js'
 
 const props = defineProps({
   documents: { type: Array, default: () => [] },
   courses: { type: Array, default: () => [] },
   loading: Boolean,
+  inUseIds: {type:Array, default:()=>[]},
   loadError: String,
   uploadOnOpen: Boolean
 })
-const emit = defineEmits(['refresh', 'uploaded', 'ask', 'search', 'opened-upload', 'notify'])
+const emit = defineEmits(['refresh', 'uploaded', 'ask', 'search', 'opened-upload', 'notify', 'busy', 'changed', 'removed'])
 const filter = ref('')
 const query = ref('')
 const container = ref(null)
@@ -27,8 +29,65 @@ const fileSize = bytes => bytes < 1024 ** 2
 let disposed = false
 onBeforeUnmount(() => { disposed = true })
 
-// The backend persists UPLOADED only. Show later stages from responses in this session.
+// 列表状态以服务端统计为准。本地只跟踪进行中的操作和最近一次失败。
 const builds = reactive(new Map())
+const deleteDialog = ref(null)
+const deleteTarget = ref(null)
+const deleting = ref(false)
+const deleteError = ref('')
+const uploadButton = ref(null)
+const busy = doc => builds.get(doc.id)?.busy || (deleting.value && deleteTarget.value?.id === doc.id)
+const inUse = doc => busy(doc) || props.inUseIds.includes(doc.id)
+function nextStep(doc) {
+  if (doc.status === 'PROCESSING' || (doc.status === 'FAILED' && doc.chunkCount > 0)) return 'embeddings'
+  return 'chunks'
+}
+function confirmDelete(doc) {
+  if (inUse(doc)) return
+  deleteTarget.value = doc
+  deleteError.value = ''
+  deleteDialog.value.showModal()
+}
+async function remove() {
+  const doc = deleteTarget.value
+  if (!doc || disposed || inUse(doc)) return
+  const index = visible.value.findIndex(row => row.id === doc.id)
+  deleting.value = true
+  emit('busy', doc.id, true)
+  deleteError.value = ''
+  let missing = false
+  try {
+    await api('/documents/' + doc.id, { method: 'DELETE' })
+  } catch (error) {
+    if (disposed || error.cancelled) return
+    if (error.status !== 404) {
+      deleteError.value = error.status === 409 ? '资料正在处理，请稍后重试。' : error.message
+      emit('refresh')
+      return
+    }
+    missing = true
+  } finally {
+    deleting.value = false
+    if (!disposed) emit('busy', doc.id, false)
+  }
+  if (disposed) return
+  builds.delete(doc.id)
+  deleteDialog.value.close()
+  emit('removed', doc.id)
+  emit('notify', missing ? '资料已不存在，已更新列表。' : '资料已删除，历史问答和引用已保留。')
+  emit('refresh')
+  // 原按钮已随文件行移除，焦点落回相邻资料或上传按钮。
+  await nextTick()
+  const files = container.value?.querySelectorAll('.file')
+  if (files) (files[index] || files[index - 1] || uploadButton.value)?.focus({ preventScroll: true })
+}
+
+watch(() => props.documents, documents => {
+  for (const [id, job] of builds) {
+    const doc = documents.find(item => item.id === id)
+    if (!job.busy && (!doc || doc.status === 'READY')) builds.delete(id)
+  }
+})
 const rebuildTarget = ref(null)
 const rebuildDialog = ref(null)
 function confirmRebuild(doc) {
@@ -37,30 +96,36 @@ function confirmRebuild(doc) {
 }
 
 async function build(doc, step = 'chunks') {
-  if (builds.get(doc.id)?.busy || disposed) return
-  const job = reactive({ busy: true, step, error: '', count: 0 })
+  if (disposed || inUse(doc)) return
+  const job = reactive({ busy: true, step, error: '' })
   builds.set(doc.id, job)
+  emit('busy', doc.id, true)
   const post = part => api('/documents/' + doc.id + '/' + part, { method: 'POST' })
   try {
     if (step === 'chunks') {
-      await post('chunks')
+      const result = await post('chunks')
       if (disposed) return
+      emit('changed', doc.id, { status: 'PROCESSING', chunkCount: result.chunkCount, embeddingCount: 0 })
       job.step = 'embeddings'
     }
     const result = await post('embeddings')
     if (disposed) return
-    job.count = result.embeddingCount
+    emit('changed', doc.id, { status: 'READY', chunkCount: result.embeddingCount, embeddingCount: result.embeddingCount })
     emit('notify', doc.originalName + ' 已建好索引，可以开始提问')
   } catch (error) {
-    if (disposed) return
+    if (disposed || error.cancelled) return
     if (error.status === 422) job.error = '未能提取文字，请检查 PDF 是否为扫描件或已加密。'
     else if (error.status === 502) job.error = '向量生成失败，请检查本机 Ollama 和 BGE-M3。'
     else if (error.status === 409) {
       job.error = '资料片段已变化，请重新生成索引。'
-      job.step = 'chunks'
     } else job.error = error.message || '索引生成失败，请稍后重试。'
   } finally {
     job.busy = false
+    if (!disposed) {
+      emit('busy', doc.id, false)
+      if (!job.error) builds.delete(doc.id)
+      emit('refresh')
+    }
   }
 }
 
@@ -72,7 +137,8 @@ const dragging = ref(false)
 const uploading = ref(false)
 const uploadError = ref('')
 function openUpload() {
-  course.value = filter.value
+  emit('refresh')
+  course.value = props.courses.some(c=>c.enabled && c.code===filter.value) ? filter.value : ''
   selectedFile.value = null
   fileInput.value.value = ''
   uploadError.value = ''
@@ -182,7 +248,7 @@ function closeReader() {
     <div class="library-inner content-width">
       <header class="library-head">
         <h1 class="page-title">我的资料 <span v-if="documents.length">{{ documents.length }}</span></h1>
-        <button class="primary" @click="openUpload"><Upload :size="17" />上传资料</button>
+        <button ref="uploadButton" class="primary" @click="openUpload"><Upload :size="17" />上传资料</button>
       </header>
       <div class="filters">
         <label class="filter-box">
@@ -227,28 +293,45 @@ function closeReader() {
             </button>
             <div class="row-actions">
               <button @click="preview(doc)">预览</button>
-              <button :disabled="builds.get(doc.id)?.busy" @click="emit('search',doc.id)">
+              <button :disabled="busy(doc) || !canQuery(doc)" @click="emit('search',doc.id)">
                 <Search :size="15" />检索
               </button>
-              <button class="ask" :disabled="builds.get(doc.id)?.busy" @click="emit('ask',doc.id)">
+              <button class="ask" :disabled="busy(doc) || !canQuery(doc)" @click="emit('ask',doc.id)">
                 <MessageSquareText :size="15" />提问
               </button>
-              <button class="reindex" :disabled="builds.get(doc.id)?.busy" :aria-label="'重新建库 ' + doc.originalName"
+              <button v-if="canQuery(doc)" class="reindex" :disabled="inUse(doc)" :aria-label="'重新建库 ' + doc.originalName"
                       title="重新建库" @click="confirmRebuild(doc)">
                 <RefreshCw :size="15" /><span>重新建库</span>
               </button>
+              <button class="delete-doc" :aria-label="'删除资料 ' + doc.originalName"
+                      :disabled="inUse(doc)" :title="inUse(doc) ? '资料正在使用，请稍后再删除' : '删除资料'"
+                      @click="confirmDelete(doc)">
+                <Trash2 :size="16" />
+              </button>
             </div>
           </div>
-          <div v-if="builds.has(doc.id)" class="stage" role="status">
-            <template v-if="builds.get(doc.id).busy">
+          <div class="stage" role="status">
+            <template v-if="builds.get(doc.id)?.busy">
               <LoaderCircle class="spin" :size="15" />
               {{ builds.get(doc.id).step === 'chunks' ? '正在提取文字并切分…' : '正在生成向量，请保持页面打开…' }}
             </template>
-            <template v-else-if="builds.get(doc.id).error">
-              <span class="error-text">{{ builds.get(doc.id).error }}</span>
-              <button class="link" @click="build(doc, builds.get(doc.id).step)">重试</button>
+            <template v-else-if="builds.get(doc.id)?.error || doc.status === 'FAILED'">
+              <CircleAlert class="error-text" :size="15" />
+              <span class="error-text">{{ builds.get(doc.id)?.error || '建库失败，请重试。' }}</span>
+              <button class="link" :disabled="inUse(doc)" @click="build(doc, nextStep(doc))">重试</button>
             </template>
-            <template v-else><Check :size="15" />已为 {{ builds.get(doc.id).count }} 个片段生成向量</template>
+            <template v-else-if="doc.status === 'READY'">
+              <Check :size="15" />已就绪
+              <span v-if="doc.embeddingCount">· 已为 {{ doc.embeddingCount }} 个片段生成向量</span>
+            </template>
+            <template v-else-if="doc.status === 'PROCESSING'">
+              已切分 {{ doc.chunkCount }} 个片段，等待向量
+              <button class="link" :disabled="inUse(doc)" @click="build(doc, 'embeddings')">继续建库</button>
+            </template>
+            <template v-else>
+              已上传
+              <button v-if="!canQuery(doc)" class="link" :disabled="inUse(doc)" @click="build(doc)">开始建库</button>
+            </template>
           </div>
         </li>
       </ul>
@@ -263,11 +346,11 @@ function closeReader() {
         <label class="course-field">所属科目
           <select v-model="course" autofocus required :disabled="uploading">
             <option disabled value="">请选择科目</option>
-            <option v-for="c in courses" :key="c.code" :value="c.code">{{ c.name }}</option>
+            <option v-for="c in courses.filter(item=>item.enabled)" :key="c.code" :value="c.code">{{ c.name }}</option>
           </select>
         </label>
-        <div v-if="!courses.length && !loading" class="feedback">
-          无法获取科目 <button class="link" type="button" @click="emit('refresh')">重试</button>
+        <div v-if="!courses.some(c=>c.enabled) && !loading" class="feedback">
+          暂无可用科目 <button class="link" type="button" @click="emit('refresh')">重试</button>
         </div>
         <input ref="fileInput" aria-label="选择 PDF 文件" hidden type="file" accept=".pdf,application/pdf" @change="selectFile($event.target.files)">
         <button type="button" class="drop" :class="{dragging}" :disabled="uploading"
@@ -286,6 +369,22 @@ function closeReader() {
           </button>
         </footer>
       </form>
+    </dialog>
+
+    <dialog ref="deleteDialog" aria-labelledby="delete-title" aria-describedby="delete-details"
+            @cancel="deleting && $event.preventDefault()">
+      <header class="dialog-head">
+        <h2 id="delete-title">删除这份资料？</h2>
+        <button class="icon-btn" aria-label="关闭删除确认" :disabled="deleting" @click="deleteDialog.close()"><X :size="19" /></button>
+      </header>
+      <p id="delete-details">《{{ deleteTarget?.originalName }}》的 PDF 文件、切分片段和向量将永久删除。历史问答和当时引用的原文会保留，收藏、笔记、练习与错题也会保留。</p>
+      <p v-if="deleteError" class="error-text" role="alert">{{ deleteError }}</p>
+      <footer>
+        <button autofocus class="secondary" :disabled="deleting" @click="deleteDialog.close()">取消</button>
+        <button class="primary danger" :disabled="deleting" @click="remove">
+          {{ deleting ? '正在删除…' : '确认删除' }}
+        </button>
+      </footer>
     </dialog>
 
     <dialog ref="rebuildDialog" aria-labelledby="rebuild-title">
@@ -405,6 +504,11 @@ function closeReader() {
 }
 .row-actions .ask, .tabs button[aria-pressed="true"] { background:var(--tint); color:var(--accent); font-weight:600 }
 .row-actions button:enabled:hover, .tabs button:enabled:hover { background:#e0e8f1; color:var(--accent) }
+.row-actions .delete-doc { width:40px; margin-left:2px }
+.row-actions .delete-doc:enabled:hover { background:#fcf0ed; color:var(--warn) }
+.danger { background:var(--warn) }
+.danger:enabled:hover { background:#842c1e }
+#delete-details + .error-text { margin-top:12px }
 .stage { flex-wrap:wrap; padding:9px 0 0 58px; font-size:13px; color:var(--accent) }
 .feedback { padding:14px 0; flex-wrap:wrap }
 .link { color:var(--accent); font-weight:600; text-decoration:underline; text-underline-offset:4px }
@@ -493,6 +597,7 @@ footer { margin-top:24px; justify-content:flex-end; gap:10px }
   .file-meta strong { font-size:15px }
   .row-actions { margin-left:0; gap:0; justify-content:space-between }
   .row-actions button { padding:0 8px }
+  .row-actions .delete-doc, .row-actions .reindex { min-width:44px; margin:0 }
   .stage { padding:6px 0 }
   .link, .tabs button, .pager select { min-height:44px }
   dialog { padding:18px }
@@ -506,5 +611,6 @@ footer { margin-top:24px; justify-content:flex-end; gap:10px }
   .tabs { gap:2px }
   .pager button { width:31px }
   .pager span, .row-actions .reindex span { display:none }
+  .row-actions button { padding:0 5px; gap:3px }
 }
 </style>

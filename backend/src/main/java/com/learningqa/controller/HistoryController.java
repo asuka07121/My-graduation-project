@@ -19,8 +19,9 @@ public class HistoryController {
     @GetMapping
     public List<HistoryService.Summary> list(Principal user,
                                              @RequestParam(required = false) Long beforeId,
-                                             @RequestParam(defaultValue = "20") int limit) {
-        return history.list(Long.parseLong(user.getName()), beforeId, limit);
+                                             @RequestParam(defaultValue = "20") int limit,
+                                             @RequestParam(required = false) String mode) {
+        return history.list(Long.parseLong(user.getName()), beforeId, limit, mode);
     }
 
     @GetMapping("/{id}")

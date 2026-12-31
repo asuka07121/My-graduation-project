@@ -1,0 +1,47 @@
+.study-page {width:min(100%,1020px);padding:36px clamp(20px,4vw,54px) 84px;margin:auto;overflow-wrap:anywhere}
+.study-page.slim {max-width:860px}
+.study-page h1 {font-size:26px;letter-spacing:-.6px}
+.study-page h2 {font-size:18px}
+.study-page h3,.study-sheet h3 {font-size:16px}
+.study-page small,.study-sheet small,.study-muted {font-size:14px;color:var(--muted);font-weight:400}
+.study-page small {display:block}
+.study-page header,.study-line,.study-tools,.study-sheet footer,.study-pages {display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.study-page header,.study-line {justify-content:space-between}
+.study-page header {margin-bottom:24px}
+.study-page header small {margin-top:5px}
+.study-page :is(select,textarea,input:not([type=checkbox],[type=radio])),.study-sheet :is(select,textarea,input) {font:inherit;color:var(--ink);background:white;border:1px solid #ccd4db;border-radius:8px;min-width:0;max-width:100%;padding:9px 12px;line-height:1.5;min-height:42px}
+.study-tools input[type=search] {flex:1}
+.study-page :is(input,select,button):disabled {opacity:.6}
+.study-page input,.study-page select {accent-color:var(--accent)}
+.study-page :is(.text-link,.secondary,.primary),.study-sheet button {font-size:14px;min-height:40px}
+.study-page .danger,.study-sheet .danger {color:var(--warn)}
+.study-section {margin-top:32px}
+.study-row {padding:18px 0;border-bottom:1px solid var(--line)}
+.study-section>.study-row:first-of-type {border-top:1px solid var(--line)}
+.study-page .study-actions {gap:16px;display:flex;align-items:center;flex-wrap:wrap}
+.study-empty {margin-top:28px;padding:48px 12px;text-align:center;border-block:1px solid var(--line);color:var(--muted)}
+.study-empty h2 {color:var(--ink);margin:8px auto}
+.study-pages {margin-top:22px;justify-content:center}
+.study-sheet {border:none;padding:24px;color:var(--ink);border-radius:16px;width:min(540px,94vw);max-height:88dvh;box-shadow:0 16px 70px #172e4926}
+.study-sheet::backdrop {background:#1422355c}
+.study-sheet h2 {font-size:20px}
+.study-sheet footer {justify-content:flex-end;margin-top:18px}
+.study-sheet label,.study-field {display:grid;min-width:0;gap:6px;font-size:14px;font-weight:500}
+.study-sheet label {margin:14px 0}
+.study-sheet textarea {width:100%;resize:vertical;min-height:120px}
+.study-sheet details,.study-page details {margin:12px 0;color:var(--accent)}
+.study-sheet summary,.study-page summary {cursor:pointer;font-size:14px}
+.study-source {margin:12px 0;background:var(--soft);border-left:3px solid #9cacc6;padding:12px 16px;font-size:14px;line-height:1.9;color:var(--ink);white-space:pre-wrap;overflow-wrap:anywhere}
+.study-page .error,.study-sheet .error {margin:12px 0}
+.study-page .study-tag {background:var(--tint);color:var(--accent);font-size:13px;display:inline-block;padding:3px 9px;border-radius:6px}
+.study-page .positive {color:#22644f}
+.study-page .reading-text {white-space:pre-wrap;line-height:1.9;margin:12px 0;overflow-wrap:anywhere}
+@media(max-width:650px){
+ .study-page {padding:24px 18px 72px}
+ .study-page h1 {font-size:23px}
+ .study-tools input[type=search] {flex:1 1 100px}
+ .study-page .study-actions {column-gap:14px;row-gap:0}
+ .study-sheet {padding:18px}
+ .study-page :is(.text-link,.secondary,.primary),.study-sheet button {min-height:44px}
+ .study-page :is(select,input,textarea),.study-sheet :is(select,input,textarea) {font-size:16px}
+}
